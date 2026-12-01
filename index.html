@@ -11608,4 +11608,312 @@ setTimeout(function(){if(!window._myPulled){window._myPulled=1;tortish();}},3000
 window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else tortish();}});
 })();
 </script>
-</body></html>
+<script>
+/* ═══════════ 🎯 RAHBAR PANELI (dashboard) ═══════════ */
+(function(){
+  if(window._dashW)return;window._dashW=1;
+  var DM={y:null,m:null,sv:{},svBusy:{},sk:null,skBusy:false,ch:{}};
+  function f(n){n=Math.round(+n||0);return n.toLocaleString('ru-RU');}
+  function fk(n){n=Math.round(+n||0);var a=Math.abs(n);
+    if(a>=1e9)return (n/1e9).toFixed(a>=1e10?0:1).replace('.',',')+' mlrd';
+    if(a>=1e6)return (n/1e6).toFixed(a>=1e7?0:1).replace('.',',')+' mln';
+    if(a>=1e3)return Math.round(n/1e3)+' ming';
+    return String(n);}
+  function pc(a,b){return b?(Math.round(a/b*1000)/10).toFixed(1).replace('.',',')+'%':'—';}
+  function rec(y,m){return (DB[y]&&DB[y][m])||null;}
+  function allM(){var L=[];Object.keys(DB).sort().forEach(function(y){
+    Object.keys(DB[y]).filter(function(k){return k!=='_selMon'&&k!=='_oyBosh';}).map(Number)
+      .sort(function(a,b){return a-b;}).forEach(function(m){L.push({y:y,m:m});});});return L;}
+  function prevM(y,m){var L=allM();for(var i=0;i<L.length;i++)if(L[i].y===y&&L[i].m===m)return i>0?L[i-1]:null;return null;}
+
+  /* ---- bir oyning hamma raqamlari ---- */
+  function calc(y,m){
+    var d=rec(y,m);if(!d)return null;
+    var o={};
+    o.mag_k=(d.mag_naqd_k||0)+(d.mag_p1_k||0)+(d.mag_p2_k||0)+(d.mag_hr_k||0);
+    o.mag_ch=(d.mag_naqd_ch||0)+(d.mag_p_ch||0)+(d.mag_hr_ch||0);
+    o.mag_sol=d.mag_sol||0;
+    o.mag_f=o.mag_k-o.mag_ch-o.mag_sol;
+    o.bir_k=d.birja_k||0;o.bir_ch=d.birja_ch||0;o.bir_sol=d.birja_sol||0;
+    o.bir_f=o.bir_k-o.bir_ch;
+    var br=d.birja_rows||[];o.bir_n=br.length;o.bir_kut=d.birja_kutilmoqda||0;
+    o.bir_tan=br.reduce(function(a,x){return a+(Number(x.xarajat)||0);},0);
+    o.tun_k=(d.tun_naqd_k||0)+(d.tun_p_k||0)+(d.tun_karta_k||0);
+    o.tun_ch=(d.tun_xarajat||0)+(d.tun_oylik||0)+(d.tun_sol||0);
+    o.tun_f=o.tun_k-o.tun_ch;
+    var ih=d.ishhaqi||[];
+    o.ish=ih.reduce(function(a,x){return a+(Number(x.nachis)||0);},0);
+    o.ish_qoldi=ih.reduce(function(a,x){return a+(Number(x.qoldiq)||0);},0);
+    o.soliq=(d.soliq||0)||(o.mag_sol+o.bir_sol+(d.tun_sol||0));
+    o.xarid=d.xar_yangi||0;o.xar_tol=d.xar_tolandi||0;o.xar_qold=d.xar_qoldiq||0;
+    o.qarz_som=d.qarz_som||0;o.qarz_d=d.qarz_d||0;
+    o.kassa=d.qold_jami||0;
+    o.sof=d.sof||(o.mag_f+o.bir_f+o.tun_f);
+    o.kirim=(d.naqd_k||0)+(d.p1_k||0)+(d.p2_k||0)+(d.hr_k||0);
+    o.chiqim=(d.naqd_ch||0)+(d.p_ch||0)+(d.hr_ch||0);
+    return o;}
+
+  /* ---- Savdo bazasidan magazin tannarx/foyda ---- */
+  function svGet(y,m,cb){
+    var k=y+'-'+m;if(DM.sv[k]){cb(DM.sv[k]);return;}
+    if(DM.svBusy[k]){cb(null);return;}DM.svBusy[k]=1;
+    var mm=('0'+(m+1)).slice(-2),last=new Date(+y,m+1,0).getDate();
+    fetch(SB_URL+'/rest/v1/rpc/moliya_savdo_tahlil',{method:'POST',headers:_sbHdr(),
+      body:JSON.stringify({p_from:y+'-'+mm+'-01',p_to:y+'-'+mm+'-'+last})})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(d){DM.svBusy[k]=0;
+        var T={chek:0,jami:0,vozvrat:0,tannarx:0,foyda:0,qarzga:0,bolimga:0,qarz_qaytdi:0};
+        if(d&&d.kunlar)d.kunlar.forEach(function(r){for(var x in T)T[x]+=(+r[x]||0);});
+        DM.sv[k]=T;cb(T);})
+      .catch(function(){DM.svBusy[k]=0;cb(null);});}
+
+  /* ---- Sklad qoldig'i (Savdo serveridan) ---- */
+  window._dashSklad=function(){
+    if(DM.skBusy)return;DM.skBusy=true;
+    var b=document.getElementById('dskBtn');if(b)b.innerHTML='⏳ olinyapti...';
+    var Q={},P=[];
+    fetch(SB_URL+'/rest/v1/rpc/holat_ozgarish',{method:'POST',headers:_sbHdr(),body:JSON.stringify({p_since:null})})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(j){(j&&j.tovar||[]).forEach(function(t){Q[t.id]=+t.q||0;});
+        return fetch(SB_URL+'/rest/v1/tovar?select=id,nom,xarid,sotuv,qoldiq_boshlangich&limit=20000',{headers:_sbHdr()});})
+      .then(function(r){return r.ok?r.json():[];})
+      .then(function(rows){
+        var soni=0,tan=0,sot=0,xil=0,nol=0;
+        (rows||[]).forEach(function(p){
+          var q=Q[p.id];if(q==null)q=+p.qoldiq_boshlangich||0;
+          if(!(q>0))return;
+          xil++;soni+=q;tan+=q*(+p.xarid||0);sot+=q*(+p.sotuv||0);
+          if(!(+p.xarid>0))nol++;});
+        DM.sk={xil:xil,soni:soni,tan:tan,sot:sot,nol:nol,t:new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})};
+        DM.skBusy=false;renderDash();})
+      .catch(function(){DM.skBusy=false;var b2=document.getElementById('dskBtn');
+        if(b2)b2.innerHTML='⚠️ olinmadi — qayta urinish';});};
+
+  window._dashOy=function(d){var L=allM();if(!L.length)return;
+    var i=-1;for(var j=0;j<L.length;j++)if(L[j].y===DM.y&&L[j].m===DM.m)i=j;
+    i+=d;if(i<0||i>=L.length)return;DM.y=L[i].y;DM.m=L[i].m;renderDash();};
+  window._dashGo=function(tab){var b=document.getElementById('tab_'+tab);if(b)b.click();};
+
+  /* ---- karta yasash ---- */
+  function kpi(ic,t,v,sub,col,tab,trend){
+    return '<div class="dcard"'+(tab?(' onclick="_dashGo(\''+tab+'\')" style="cursor:pointer"'):'')+'>'+
+      '<div class="dc-t">'+ic+' '+t+'</div>'+
+      '<div class="dc-v" style="color:'+(col||'#1F4E79')+'">'+v+'</div>'+
+      (trend||'')+
+      (sub?'<div class="dc-s">'+sub+'</div>':'')+
+      (tab?'<div class="dc-go">ochish ›</div>':'')+'</div>';}
+  function tr(cur,old){
+    if(old==null||!old)return '';
+    var p=(cur-old)/Math.abs(old)*100,up=p>=0;
+    return '<div class="dc-tr" style="color:'+(up?'#1F7A3D':'#C00000')+'">'+(up?'▲':'▼')+' '+
+      Math.abs(Math.round(p*10)/10).toFixed(1).replace('.',',')+'% o‘tgan oyga</div>';}
+  function bar(lbl,v,max,col){
+    var w=max>0?Math.max(1,Math.round(Math.abs(v)/max*100)):0;
+    return '<div class="dbar"><div class="dbar-l"><span>'+lbl+'</span><b style="color:'+col+'">'+f(v)+'</b></div>'+
+      '<div class="dbar-t"><i style="width:'+w+'%;background:'+col+'"></i></div></div>';}
+  function barOnly(v,max,col){
+    var w=max>0?Math.max(2,Math.round(Math.abs(v)/max*100)):0;
+    return '<div class="dbar-t" style="margin-top:8px"><i style="width:'+w+'%;background:'+col+'"></i></div>';}
+
+  window.renderDash=function(){
+    var el=document.getElementById('tdash');if(!el)return;
+    var L=allM();
+    if(!L.length){el.innerHTML='<div style="text-align:center;padding:60px;color:#aaa">Hali ma’lumot yo‘q</div>';return;}
+    if(DM.y==null){DM.y=L[L.length-1].y;DM.m=L[L.length-1].m;}
+    var o=calc(DM.y,DM.m);if(!o){el.innerHTML='<div style="padding:40px;color:#aaa">Bu oy bo‘sh</div>';return;}
+    var pv=prevM(DM.y,DM.m),op=pv?calc(pv.y,pv.m):null;
+    var sv=DM.sv[DM.y+'-'+DM.m]||null;
+    if(!sv)svGet(DM.y,DM.m,function(t){if(t)renderDash();});
+
+    var h='<div class="dwrap">';
+    /* sarlavha */
+    h+='<div class="dhead"><div><div class="dh-t">🎯 Rahbar paneli</div>'+
+       '<div class="dh-s">'+OY[DM.m]+' '+DM.y+' — bir oylik umumiy holat</div></div>'+
+       '<div class="dh-n"><button onclick="_dashOy(-1)">◀</button>'+
+       '<b>'+OY[DM.m]+' '+DM.y+'</b><button onclick="_dashOy(1)">▶</button></div></div>';
+
+    /* 1-qator: 4 KPI */
+    var mijQarz=sv?(sv.qarzga-sv.qarz_qaytdi):null;
+    h+='<div class="dgrid4">'+
+      kpi('💰','Sof foyda',f(o.sof),'kirim '+fk(o.kirim)+' · chiqim '+fk(o.chiqim),o.sof>=0?'#1F7A3D':'#C00000','t1',tr(o.sof,op?op.sof:null))+
+      kpi('🏪','Magazin savdosi',sv?f(sv.jami):f(o.mag_k),sv?(sv.chek+' chek · vozvrat '+fk(sv.vozvrat)):'kassa bo‘yicha','#1F4E79','tsv',tr(o.mag_k,op?op.mag_k:null))+
+      kpi('🏦','Kassa qoldig‘i',f(o.kassa),'oy oxiriga','#7030A0','t1',null)+
+      kpi('⚠️','Qarzdagi pul',f(o.qarz_som+(mijQarz||0)),'ta’minotchi + mijoz','#C00000','t3',null)+
+      '</div>';
+
+    /* 2-qator: bo'limlar */
+    var mx=Math.max(Math.abs(sv?sv.foyda:o.mag_f),Math.abs(o.bir_f),Math.abs(o.tun_f),1);
+    h+='<div class="drow2">';
+    h+='<div class="dbox"><div class="db-h">📊 Bo‘limlar bo‘yicha foyda</div>';
+    h+='<div class="dsec" onclick="_dashGo(\'t2\')"><div class="ds-h"><b>🏪 Magazin</b><span>'+(sv?('marja '+pc(sv.foyda,sv.jami)):'')+'</span></div>'+
+       (sv?('<div class="ds-g"><span>Savdo<b>'+f(sv.jami)+'</b></span><span>Tannarx<b>'+f(sv.tannarx)+'</b></span><span>Foyda<b style="color:'+(sv.foyda>=0?'#1F7A3D':'#C00000')+'">'+f(sv.foyda)+'</b></span></div>')
+           :'<div class="ds-w">⏳ Savdo bazasidan olinyapti…</div>')+
+       barOnly(sv?sv.foyda:o.mag_f,mx,'#1F4E79')+'</div>';
+    h+='<div class="dsec" onclick="_dashGo(\'t2c\')"><div class="ds-h"><b>🏗️ Birja</b><span>'+o.bir_n+' shartnoma · marja '+pc(o.bir_f,o.bir_k)+'</span></div>'+
+       '<div class="ds-g"><span>Summa<b>'+f(o.bir_k)+'</b></span><span>Tannarx<b>'+f(o.bir_tan||o.bir_ch)+'</b></span><span>Foyda<b style="color:'+(o.bir_f>=0?'#1F7A3D':'#C00000')+'">'+f(o.bir_f)+'</b></span></div>'+
+       (o.bir_kut?'<div class="ds-w">⏳ Kutilmoqda: '+f(o.bir_kut)+'</div>':'')+
+       barOnly(o.bir_f,mx,'#C65911')+'</div>';
+    h+='<div class="dsec" onclick="_dashGo(\'t2b\')"><div class="ds-h"><b>🔧 Tunukafon</b><span>marja '+pc(o.tun_f,o.tun_k)+'</span></div>'+
+       '<div class="ds-g"><span>Summa<b>'+f(o.tun_k)+'</b></span><span>Xarajat<b>'+f(o.tun_ch)+'</b></span><span>Foyda<b style="color:'+(o.tun_f>=0?'#1F7A3D':'#C00000')+'">'+f(o.tun_f)+'</b></span></div>'+
+       barOnly(o.tun_f,mx,'#C00000')+'</div>';
+    h+='</div>';
+    h+='<div class="dbox"><div class="db-h">🍩 Foyda qaysi bo‘limdan</div><div class="dch"><canvas id="dchPie"></canvas></div>'+
+       '<div class="dleg" id="dLeg"></div></div>';
+    h+='</div>';
+
+    /* dinamika */
+    h+='<div class="dbox"><div class="db-h">📈 Oxirgi oylar — kirim, chiqim va sof foyda</div><div class="dch dch2"><canvas id="dchBar"></canvas></div></div>';
+
+    /* xarajat + qarz */
+    h+='<div class="drow2">';
+    var xmax=Math.max(o.ish,o.soliq,o.xarid,1);
+    h+='<div class="dbox"><div class="db-h">💸 Xarajatlar</div>'+
+      '<div onclick="_dashGo(\'t4\')" style="cursor:pointer">'+bar('💰 Ish haqi'+(o.ish_qoldi>0?(' (to‘lanmagan '+fk(o.ish_qoldi)+')'):''),o.ish,xmax,'#C65911')+'</div>'+
+      '<div onclick="_dashGo(\'t5\')" style="cursor:pointer">'+bar('🧾 Soliqlar',o.soliq,xmax,'#7030A0')+'</div>'+
+      '<div onclick="_dashGo(\'t3\')" style="cursor:pointer">'+bar('🛒 Xaridlar (ta’minotchidan)',o.xarid,xmax,'#1F4E79')+'</div>'+
+      '<div onclick="_dashGo(\'xnom\')" style="cursor:pointer">'+bar('💸 Boshqa (qolgan chiqim)',Math.max(0,o.chiqim-o.ish-o.soliq-o.xarid),xmax,'#8a8f98')+'</div>'+
+      '<div class="dnote">Har qatorni bosing — o‘sha bo‘lim ochiladi</div></div>';
+
+    h+='<div class="dbox"><div class="db-h">🤝 Qarzlar</div>';
+    if(sv){var ber=sv.qarzga,qay=sv.qarz_qaytdi,w=ber>0?Math.min(100,Math.round(qay/ber*100)):0;
+      h+='<div class="dsec" onclick="_dashGo(\'tsv\')"><div class="ds-h"><b>👥 Mijozlarga</b><span>'+w+'% qaytdi</span></div>'+
+        '<div class="ds-g"><span>Qarzga berdik<b style="color:#C00000">'+f(ber)+'</b></span><span>Qaytarib oldik<b style="color:#1F7A3D">'+f(qay)+'</b></span><span>Qoldi<b>'+f(ber-qay)+'</b></span></div>'+
+        '<div class="dbar-t" style="margin-top:6px"><i style="width:'+w+'%;background:#1F7A3D"></i></div></div>';}
+    h+='<div class="dsec" onclick="_dashGo(\'t3\')"><div class="ds-h"><b>📦 Ta’minotchilarga</b><span>oy oxiriga</span></div>'+
+      '<div class="dmoney"><div class="dm-c"><div class="dm-l">So‘mda</div><div class="dm-v" style="color:#C00000">'+f(o.qarz_som)+'</div><div class="dm-u">so‘m</div></div>'+
+      '<div class="dm-c"><div class="dm-l">Dollarda</div><div class="dm-v" style="color:#1F4E79">$ '+f(o.qarz_d)+'</div><div class="dm-u">USD</div></div></div></div>';
+    h+='</div></div>';
+
+    /* sklad */
+    h+='<div class="dbox"><div class="db-h">📦 Skladdagi tovar</div>';
+    if(DM.sk){var s=DM.sk,kut=s.sot-s.tan;
+      h+='<div class="dgrid4">'+
+        kpi('🧮','Tovar turi',f(s.xil),f(s.soni)+' dona/birlik','#1F4E79',null,null)+
+        kpi('💵','Tannarx summasi',f(s.tan),'skladdagi pulimiz','#C65911',null,null)+
+        kpi('🏷️','Sotuv summasi',f(s.sot),'hammasi sotilsa','#1F4E79',null,null)+
+        kpi('📈','Kutilayotgan foyda',f(kut),'marja '+pc(kut,s.sot),'#1F7A3D',null,null)+'</div>'+
+        '<div class="dnote">olindi '+s.t+(s.nol?(' · ⚠️ '+s.nol+' turdagi tovarning kelish narxi yo‘q'):'')+
+        ' · <a href="#" onclick="_dashSklad();return false">yangilash</a></div>';}
+    else h+='<div style="text-align:center;padding:18px"><button id="dskBtn" onclick="_dashSklad()" class="dbtn">📦 Sklad holatini olish</button>'+
+      '<div class="dnote">Savdo bazasidan jonli o‘qiydi — hech narsa o‘zgartirilmaydi</div></div>';
+    h+='</div>';
+
+    h+='</div>';
+    el.innerHTML=h;
+    try{drawCh(o,sv);}catch(e){}
+  };
+
+  function drawCh(o,sv){
+    if(typeof Chart==='undefined'){chFall(o,sv);return;}
+    var P=[['Magazin',Math.max(0,sv?sv.foyda:o.mag_f),'#1F4E79'],['Birja',Math.max(0,o.bir_f),'#C65911'],['Tunukafon',Math.max(0,o.tun_f),'#C00000']];
+    var tot=P.reduce(function(a,x){return a+x[1];},0);
+    var c1=document.getElementById('dchPie');
+    if(c1){if(DM.ch.p)DM.ch.p.destroy();
+      DM.ch.p=new Chart(c1,{type:'doughnut',data:{labels:P.map(function(x){return x[0];}),
+        datasets:[{data:P.map(function(x){return x[1];}),backgroundColor:P.map(function(x){return x[2];}),borderWidth:0}]},
+        options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{display:false}}}});
+      var lg=document.getElementById('dLeg');
+      if(lg)lg.innerHTML=P.map(function(x){return '<div class="dlg"><i style="background:'+x[2]+'"></i><span>'+x[0]+'</span><b>'+pc(x[1],tot)+'</b><em>'+fk(x[1])+'</em></div>';}).join('');}
+    var L=allM(),i=-1;for(var j=0;j<L.length;j++)if(L[j].y===DM.y&&L[j].m===DM.m)i=j;
+    var S=L.slice(Math.max(0,i-5),i+1);
+    var c2=document.getElementById('dchBar');
+    if(c2){if(DM.ch.b)DM.ch.b.destroy();
+      var lb=[],k=[],ch=[],sf=[];
+      S.forEach(function(x){var q=calc(x.y,x.m);if(!q)return;lb.push(OS[x.m]);k.push(q.kirim);ch.push(q.chiqim);sf.push(q.sof);});
+      DM.ch.b=new Chart(c2,{data:{labels:lb,datasets:[
+        {type:'bar',label:'Kirim',data:k,backgroundColor:'#9DC3E6',borderRadius:4},
+        {type:'bar',label:'Chiqim',data:ch,backgroundColor:'#F4B183',borderRadius:4},
+        {type:'line',label:'Sof foyda',data:sf,borderColor:'#1F7A3D',backgroundColor:'#1F7A3D',tension:.3,borderWidth:3,pointRadius:4}]},
+        options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:11}}}},
+          scales:{y:{ticks:{callback:function(v){return fk(v);},font:{size:10}}},x:{ticks:{font:{size:11}}}}}});}
+  }
+
+  function chFall(o,sv){
+    var P=[['Magazin',Math.max(0,sv?sv.foyda:o.mag_f),'#1F4E79'],['Birja',Math.max(0,o.bir_f),'#C65911'],['Tunukafon',Math.max(0,o.tun_f),'#C00000']];
+    var tot=P.reduce(function(a,x){return a+x[1];},0)||1;
+    var c1=document.getElementById('dchPie');
+    if(c1&&c1.parentNode){c1.parentNode.style.height='auto';
+      c1.parentNode.innerHTML=P.map(function(x){return '<div class="dbar"><div class="dbar-l"><span>'+x[0]+'</span><b style="color:'+x[2]+'">'+pc(x[1],tot)+'</b></div><div class="dbar-t"><i style="width:'+Math.round(x[1]/tot*100)+'%;background:'+x[2]+'"></i></div></div>';}).join('');}
+    var lg=document.getElementById('dLeg');
+    if(lg)lg.innerHTML=P.map(function(x){return '<div class="dlg"><i style="background:'+x[2]+'"></i><span>'+x[0]+'</span><b>'+pc(x[1],tot)+'</b><em>'+fk(x[1])+'</em></div>';}).join('');
+    var L=allM(),i=-1;for(var j=0;j<L.length;j++)if(L[j].y===DM.y&&L[j].m===DM.m)i=j;
+    var S=L.slice(Math.max(0,i-5),i+1),mx=1,R=[];
+    S.forEach(function(x){var q=calc(x.y,x.m);if(!q)return;R.push({l:OS[x.m],k:q.kirim,c:q.chiqim,s:q.sof});mx=Math.max(mx,q.kirim,q.chiqim);});
+    var c2=document.getElementById('dchBar');
+    if(c2&&c2.parentNode){c2.parentNode.style.height='auto';
+      c2.parentNode.innerHTML='<table class="dft"><tr><th></th><th>Kirim</th><th>Chiqim</th><th>Sof foyda</th></tr>'+
+        R.map(function(r){return '<tr><td><b>'+r.l+'</b></td><td>'+f(r.k)+'</td><td>'+f(r.c)+'</td><td style="color:'+(r.s>=0?'#1F7A3D':'#C00000')+';font-weight:700">'+f(r.s)+'</td></tr>';}).join('')+'</table>';}
+  }
+
+  /* ---- sahifani va tugmani joylash ---- */
+  function mount(){
+    var wrap=document.querySelector('.wrap'),menu=document.getElementById('sideMenu');
+    if(!wrap||!menu||document.getElementById('tdash'))return;
+    var p=document.createElement('div');p.id='tdash';p.className='page';
+    wrap.insertBefore(p,wrap.firstChild);
+    var b=document.createElement('button');b.id='tab_tdash';b.className='tab';
+    b.innerHTML='🎯 Rahbar paneli';b.style.cssText='border-bottom:3px solid #1F7A3D;color:#1F7A3D;font-weight:700';
+    b.onclick=function(){showTab('tdash',b);renderDash();};
+    menu.insertBefore(b,menu.firstChild);
+    setTimeout(function(){try{if(Object.keys(DB).length){b.click();}}catch(e){}},900);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(mount,400);});
+  else setTimeout(mount,400);
+})();
+</script>
+<style>
+.dwrap{padding:4px 2px 30px}
+.dhead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.dh-t{font-size:21px;font-weight:800;color:#1F4E79}
+.dh-s{font-size:12px;color:#8a8f98;margin-top:2px}
+.dh-n{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e3e8ef;border-radius:22px;padding:4px 6px}
+.dh-n button{border:none;background:#F1F5FA;color:#1F4E79;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:13px}
+.dh-n button:hover{background:#1F4E79;color:#fff}
+.dh-n b{min-width:118px;text-align:center;font-size:13px;color:#1F4E79}
+.dgrid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.dcard{background:#fff;border:1px solid #e3e8ef;border-radius:14px;padding:13px 15px;position:relative;transition:.15s}
+.dcard:hover{box-shadow:0 4px 16px rgba(31,78,121,.12);transform:translateY(-1px)}
+.dc-t{font-size:11.5px;color:#7b8694;font-weight:600}
+.dc-v{font-size:23px;font-weight:800;margin-top:3px;line-height:1.15}
+.dc-tr{font-size:11px;font-weight:700;margin-top:2px}
+.dc-s{font-size:11px;color:#9aa4b2;margin-top:3px}
+.dc-go{text-align:right;font-size:10px;color:#c3cbd6;margin-top:5px}
+.drow2{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-bottom:14px}
+@media(max-width:900px){.drow2{grid-template-columns:1fr}}
+.dbox{background:#fff;border:1px solid #e3e8ef;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.db-h{font-size:13.5px;font-weight:700;color:#1F4E79;margin-bottom:10px}
+.dsec{border:1px solid #eef2f7;border-radius:10px;padding:10px 12px;margin-bottom:9px;cursor:pointer;transition:.15s}
+.dsec:hover{border-color:#cfe0f2;background:#FAFCFF}
+.ds-h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;margin-bottom:6px}
+.ds-h span{font-size:11px;color:#8a8f98}
+.ds-g{display:flex;gap:10px;flex-wrap:wrap}
+.ds-g span{flex:1 1 90px;font-size:10.5px;color:#8a8f98;display:flex;flex-direction:column}
+.ds-g b{font-size:14px;color:#2b3440;margin-top:1px}
+.ds-w{font-size:11px;color:#9C5700;margin-top:4px}
+.dbar{margin-top:8px}
+.dbar-l{display:flex;justify-content:space-between;font-size:11.5px;color:#55606d;margin-bottom:3px}
+.dbar-t{height:7px;background:#F0F3F7;border-radius:5px;overflow:hidden}
+.dbar-t i{display:block;height:100%;border-radius:5px;transition:width .4s}
+.dch{height:210px;position:relative;overflow:auto}
+.dch2{height:260px}
+.dleg{margin-top:10px}
+.dlg{display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid #f4f6f9}
+.dlg i{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.dlg span{flex:1;color:#55606d}
+.dlg b{color:#1F4E79}
+.dlg em{font-style:normal;color:#9aa4b2;font-size:11px;min-width:58px;text-align:right}
+.dmoney{display:flex;gap:10px}
+.dm-c{flex:1;background:#F7FAFD;border-radius:10px;padding:10px;text-align:center}
+.dm-l{font-size:11px;color:#8a8f98}
+.dm-v{font-size:18px;font-weight:800;margin:2px 0}
+.dm-u{font-size:10px;color:#aab3bf}
+.dnote{font-size:10.5px;color:#9aa4b2;margin-top:8px}
+.dnote a{color:#1F4E79}
+.dft{width:100%;border-collapse:collapse;font-size:12px}
+.dft th{background:#F1F5FA;color:#1F4E79;padding:6px 8px;text-align:right;font-size:11px}
+.dft th:first-child,.dft td:first-child{text-align:left}
+.dft td{padding:5px 8px;text-align:right;border-bottom:1px solid #f2f5f8}
+.dbtn{background:#1F4E79;color:#fff;border:none;border-radius:10px;padding:10px 20px;font-size:13px;font-weight:700;cursor:pointer}
+</style>
+</body>
+</html>
