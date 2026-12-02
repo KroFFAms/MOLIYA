@@ -117,6 +117,7 @@ tr.sof td.q-val{background:#375623;color:#fff;font-size:14px}
   .cards{grid-template-columns:repeat(2,1fr)}
   .month-grid{grid-template-columns:1fr}
 }
+.tamfb{padding:6px 11px;border:1px solid #d9c9b3;background:#fff;color:#7d4b1f;border-radius:14px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit}
 </style>
 <style id="mobCss">
 #hdrMore{display:none}.t1Tools>.t1More,.t1Tools>.t1Xl{display:none}
@@ -5088,11 +5089,19 @@ function supMove(idx){
   if(!DB[ny][nm]) DB[ny][nm]={};
   if(!DB[ny][nm].suppliers) DB[ny][nm].suppliers=[];
   var ex=DB[ny][nm].suppliers.find(function(x){return x.nom===s.nom;});
-  if(ex) ex.oldingi=(ex.oldingi||0)+(s.astatka||0);
+  /* MUHIM: qarz QO'SHILMAYDI, ALMASHTIRILADI. Ilgari qo'shilardi — tugma ikki marta
+     bosilsa qarz ikki barobar bo'lib ketardi. */
+  if(ex){
+    var want=s.astatka||0, cur=Number(ex.oldingi)||0;
+    if(cur!==want&&cur!==0&&!window._supMoveQuiet){
+      if(!confirm(s.nom+'\n\nKeyingi oyda "o\u2018tgan oydan qarz" allaqachon '+Math.round(cur).toLocaleString('ru-RU')+
+        ' bo\u2018lib turibdi.\nU '+Math.round(want).toLocaleString('ru-RU')+' ga almashtirilsinmi?'))return;
+    }
+    ex.oldingi=want;
+  }
   else DB[ny][nm].suppliers.push({nom:s.nom,oldingi:s.astatka||0,kelgan:0,tolandi:0,astatka:s.astatka||0});
   try{localStorage.setItem('moliya_v25',JSON.stringify({ts:Date.now(),data:DB}));}catch(e){}
-  alert(s.nom+' qarzi keyingi oyga otkazildi!');
-  renderYakunlash();
+  if(!window._supMoveQuiet){alert(s.nom+' qarzi keyingi oyga otkazildi!');renderYakunlash();}
 }
 
 function supDel(idx){
@@ -5117,7 +5126,9 @@ function supMoveAll(){
   var lm=oys[oys.length-1],d=DB[y][lm];
   if(!d||!d.suppliers) return;
   var hd=d.suppliers.filter(function(s){return Math.abs(s.astatka||0)>0;});
-  hd.forEach(function(s,i){supMove(i);});
+  window._supMoveQuiet=1;
+  try{hd.forEach(function(s,i){supMove(i);});}finally{window._supMoveQuiet=0;}
+  alert(hd.length+' ta ta\u2019minotchi qarzi keyingi oyga o\u2018tkazildi.\n\nQayta bossangiz qarz ikki barobar bo\u2018lmaydi \u2014 ustiga yozib qo\u2018yadi.');
   renderYakunlash();
 }
 
@@ -6613,6 +6624,32 @@ function _tamSel(path,val,warn){
 }
 
 
+window._tamMode='all';
+window._tamFilt=function(){
+  var t=document.getElementById('tamTbl');if(!t)return;
+  var e=document.getElementById('tamQ'),q=((e&&e.value)||'').toLowerCase().trim(),m=window._tamMode||'all';
+  var tb=(t.tBodies&&t.tBodies[0])?t.tBodies[0]:t,rows=tb.rows,n=0;
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i];if(!r.cells||!r.cells.length)continue;
+    var inp=r.querySelector('input'),nom=inp?String(inp.value||''):(r.cells[0].textContent||'');
+    var ae=r.querySelector('[data-ast]');
+    var av=ae?(parseFloat(String(ae.textContent||'0').replace(/[^0-9.\-]/g,''))||0):0;
+    var ok=true;
+    if(q&&nom.toLowerCase().indexOf(q)<0)ok=false;
+    if(ok&&m==='usd'&&nom.indexOf('$')<0)ok=false;
+    if(ok&&m==='som'&&nom.indexOf('$')>=0)ok=false;
+    if(ok&&m==='qarz'&&!av)ok=false;
+    r.style.display=ok?'':'none';if(ok)n++;
+  }
+  var c=document.getElementById('tamCnt');if(c)c.textContent=n+' ta';
+};
+window._tamMode1=function(m,b){
+  window._tamMode=m;
+  var p=b.parentNode;
+  for(var i=0;i<p.children.length;i++){var x=p.children[i];if(x.tagName==='BUTTON'){x.style.background='#fff';x.style.color='#7d4b1f';}}
+  b.style.background='#7d4b1f';b.style.color='#fff';
+  window._tamFilt();
+};
 function _tamRecalc(){
   var ag=_xrSupAgg(ENTRY&&ENTRY.xarid&&ENTRY.xarid.rows);
   ((ENTRY&&ENTRY.suppliers)||[]).forEach(function(s,si){
@@ -6866,22 +6903,35 @@ function _tunDel(i){var T=ENTRY.tunikafon;if(T.days)T.days.splice(i,1);if(T.buye
 function _addBtn(path,tmpl,label){return '<button onclick=\'_addRow("'+path+'",'+JSON.stringify(tmpl)+')\' style="margin-top:8px;background:#1F4E79;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer">➕ '+label+'</button>';}
 function _delBtn(path,idx){return '<button onclick="_delRow(\''+path+'\','+idx+')" title="O\u2019chirish" style="background:#f3d5d5;color:#a32d2d;border:none;border-radius:4px;padding:2px 7px;font-size:11px;cursor:pointer">✕</button>';}
 function _grp(val){
-  var s=String(val==null?'':val);
-  var neg=s.trim().charAt(0)==='-';
-  var digits=s.replace(/[^\d]/g,'').replace(/^0+(?=\d)/,'');
-  if(digits==='') return '';
-  var g=digits.replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  var s=String(val==null?'':val).trim();
+  if(s==='') return '';
+  /* KASR QISMI SAQLANADI: ilgari nuqta olib tashlanib, 636.42 -> 6364166666 bo'lib ketardi */
+  var n=parseFloat(s.replace(/[\s\u00a0]/g,'').replace(',','.'));
+  if(!isFinite(n)){
+    var neg0=s.charAt(0)==='-';
+    var d0=s.replace(/[^\d]/g,'').replace(/^0+(?=\d)/,'');
+    if(d0==='') return '';
+    return (neg0?'-':'')+d0.replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  }
+  var neg=n<0, a=Math.round(Math.abs(n)*100)/100;
+  var i=Math.floor(a), f=Math.round((a-i)*100);
+  var g=String(i).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  if(f>0) g+=','+(f<10?('0'+f):String(f));
   return (neg?'-':'')+g;
 }
-function _pf(v){return parseFloat(String(v==null?'':v).replace(/\s/g,''))||0;}
+function _pf(v){return parseFloat(String(v==null?'':v).replace(/[\s\u00a0]/g,'').replace(',','.'))||0;}
 function _fmtInput(el){
   var raw=el.value;
   var start=el.selectionStart||0;
   var neg=raw.trim().charAt(0)==='-';
-  var digitsBefore=(raw.slice(0,start).match(/\d/g)||[]).length;
-  var digits=raw.replace(/[^\d]/g,'').replace(/^0+(?=\d)/,'');
-  var out=digits?digits.replace(/\B(?=(\d{3})+(?!\d))/g,' '):'';
-  if(neg&&digits) out='-'+out;
+  var digitsBefore=(raw.slice(0,start).match(/[\d,]/g)||[]).length;
+  /* kasr qismi (vergul yoki nuqta) saqlanadi */
+  var cl=raw.replace(/[^\d.,]/g,'').replace(/\./g,',');
+  var parts=cl.split(','), ipart=parts.shift().replace(/^0+(?=\d)/,''), frac=parts.length?parts.join('').slice(0,2):null;
+  var digits=ipart;
+  var out=ipart?ipart.replace(/\B(?=(\d{3})+(?!\d))/g,' '):'';
+  if(frac!==null){out=(out||'0')+','+frac;digits=ipart+frac;}
+  if(neg&&(ipart||frac!==null)) out='-'+out;
   if(out===raw){ return; }
   el.value=out;
   var pos=0,seen=0; if(neg)pos=1;
@@ -7096,7 +7146,15 @@ br+='<div style="font-size:11px;color:#888">\ud83d\udc64 <b>Sof qoldiq</b> = sum
   // TAMINOTCHILARDAN QARZ — sodda: Oldingi + Olindi(avto) − To'landi(avto) = Qarz
   var _agS=_xrSupAgg(E.xarid&&E.xarid.rows), _man=!!window._supManual, _gS=_eGate();
   var _anyMan=(E.suppliers||[]).some(function(s){return num(s.kelgan)||num(s.tolandi)||num(s.ular_q);});
-  var sp='<div style="overflow:auto"><table style="min-width:'+(_man?'900':'640')+'px;font-size:11px"><thead><tr style="background:#7d4b1f;color:#fff"><th style="padding:4px 6px">Ta’minotchi</th><th style="white-space:nowrap">O’tgan oydan qarz</th>'+(_man?'<th>Ularning qarzi</th><th>Kelgan (qo’lda)</th>':'')+'<th style="white-space:nowrap;background:#5a3a15">📦 Olindi (xariddan)</th>'+(_man?'<th>To’landi (qo’lda)</th>':'')+'<th style="white-space:nowrap;background:#3b5f2a">💵 To’landi (xariddan)</th><th style="white-space:nowrap;background:#8a2d2d">Qarz (astatka)</th><th></th></tr></thead><tbody>';
+  var sp='<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:7px">'+
+    '<input id="tamQ" type="search" placeholder="Ta’minotchi qidirish…" oninput="_tamFilt()" style="flex:1;min-width:150px;padding:7px 10px;border:1px solid #d9c9b3;border-radius:8px;font-family:inherit;font-size:12.5px">'+
+    '<span id="tamBtns">'+
+      '<button type="button" onclick="_tamMode1(&quot;all&quot;,this)" class="tamfb" style="background:#7d4b1f;color:#fff">Hammasi</button> '+
+      '<button type="button" onclick="_tamMode1(&quot;som&quot;,this)" class="tamfb">so’m</button> '+
+      '<button type="button" onclick="_tamMode1(&quot;usd&quot;,this)" class="tamfb">$</button> '+
+      '<button type="button" onclick="_tamMode1(&quot;qarz&quot;,this)" class="tamfb">Qarzi bor</button>'+
+    '</span><span id="tamCnt" style="font-size:11px;color:#888"></span></div>'+
+    '<div style="overflow:auto"><table id="tamTbl" style="min-width:'+(_man?'900':'640')+'px;font-size:11px"><thead><tr style="background:#7d4b1f;color:#fff"><th style="padding:4px 6px">Ta’minotchi</th><th style="white-space:nowrap">O’tgan oydan qarz</th>'+(_man?'<th>Ularning qarzi</th><th>Kelgan (qo’lda)</th>':'')+'<th style="white-space:nowrap;background:#5a3a15">📦 Olindi (xariddan)</th>'+(_man?'<th>To’landi (qo’lda)</th>':'')+'<th style="white-space:nowrap;background:#3b5f2a">💵 To’landi (xariddan)</th><th style="white-space:nowrap;background:#8a2d2d">Qarz (astatka)</th><th></th></tr></thead><tbody>';
   (E.suppliers||[]).forEach(function(s,si){var _a=_agS[(s.nom||'').trim()]||{kelgan:0,tolandi:0};var usd=String(s.nom||'').indexOf('$')>=0;var _mE=_supManEff(s,_a,_gS);var ast=num(s.oldingi)-num(s.ular_q)+_mE.k+_a.kelgan-(_mE.t+_a.tolandi);
     var hasMan=num(s.kelgan)||num(s.tolandi)||num(s.ular_q);
     var note=(!_man&&hasMan)?'<div style="font-size:10px;color:#a07a2a">qo’lda: '+(num(s.ular_q)?'ularning qarzi '+_fmtV(num(s.ular_q),usd)+' · ':'')+(num(s.kelgan)?'kelgan '+_fmtV(num(s.kelgan),usd)+(_mE.dupK?' <b style="color:#a32d2d">(xarid bilan takror — hisobga olinmadi)</b>':'')+' · ':'')+(num(s.tolandi)?'to’landi '+_fmtV(num(s.tolandi),usd)+(_mE.dupT?' <b style="color:#a32d2d">(xarid bilan takror — hisobga olinmadi)</b>':''):'')+'</div>':'';
@@ -7292,7 +7350,7 @@ document.addEventListener('input',function(e){
   var t=e.target;if(!t||!t.getAttribute)return;if(t.classList&&t.classList.contains('nfmt')){_fmtInput(t);}var p=t.getAttribute('data-p');if(!p||!ENTRY)return;
   var isStr=t.getAttribute('data-t')==='s', isDec=t.getAttribute('data-t')==='n', isDate=t.getAttribute('data-t')==='d';
   if(isDate){t.style.color=t.value?'#222':'#aaa';}
-  var v=isDate?_isoToSana(t.value):isStr?t.value:(isDec?(parseFloat(String(t.value).replace(/\s/g,'').replace(',','.'))||0):(parseFloat(String(t.value).replace(/\s/g,''))||0));
+  var v=isDate?_isoToSana(t.value):isStr?t.value:(parseFloat(String(t.value).replace(/[\s\u00a0]/g,'').replace(',','.'))||0);
   _setPath(ENTRY,p,v);
   if(!isStr&&!isDec&&!isDate){ _fmtInput(t); }
   if(/^xarajat\.rows\.\d+\.(kat|naqd|payme|payme2|ichki|nomi)$/.test(p)){var _kx=document.getElementById('xaKat');if(_kx)_kx.innerHTML=_xaKatHtml();if(/\.kat$/.test(p)){var _tr=t.closest('tr');if(_tr)_tr.style.background=(t.value==='Shaxsiy')?'#fffbea':'';t.style.background=(t.value==='Shaxsiy')?'#fff8e0':'#fff';t.style.borderColor=t.value?'#ddd':'#e0a0a0';}}
