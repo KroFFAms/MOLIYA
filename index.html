@@ -11638,6 +11638,7 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
     o.bir_f=o.bir_k-o.bir_ch;
     var br=d.birja_rows||[];o.bir_n=br.length;o.bir_kut=d.birja_kutilmoqda||0;
     o.bir_tan=br.reduce(function(a,x){return a+(Number(x.xarajat)||0);},0);
+    o.bir_rsum=br.reduce(function(a,x){return a+(Number(x.summa)||0);},0);
     o.tun_k=(d.tun_naqd_k||0)+(d.tun_p_k||0)+(d.tun_karta_k||0);
     o.tun_ch=(d.tun_xarajat||0)+(d.tun_oylik||0)+(d.tun_sol||0);
     o.tun_f=o.tun_k-o.tun_ch;
@@ -11738,7 +11739,8 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
       kpi('💰','Sof foyda',f(o.sof),'kirim '+fk(o.kirim)+' · chiqim '+fk(o.chiqim),o.sof>=0?'#1F7A3D':'#C00000','t1',tr(o.sof,op?op.sof:null))+
       kpi('🏪','Magazin savdosi',sv?f(sv.jami):f(o.mag_k),sv?(sv.chek+' chek · vozvrat '+fk(sv.vozvrat)):'kassa bo‘yicha','#1F4E79','tsv',tr(o.mag_k,op?op.mag_k:null))+
       kpi('🏦','Kassa qoldig‘i',f(o.kassa),'oy oxiriga','#7030A0','t1',null)+
-      kpi('⚠️','Qarzdagi pul',f(o.qarz_som+(mijQarz||0)),'ta’minotchi + mijoz','#C00000','t3',null)+
+      kpi('📦','Ta’minotchi qarzi',f(o.qarz_som),(o.qarz_d?('+ $ '+f(o.qarz_d)+' dollarda'):'so‘mda'),'#C00000','t3',null)+
+      kpi('👥','Mijoz qarzi',(mijQarz==null?'—':f(mijQarz)),(sv?('berdik '+fk(sv.qarzga)+' · qaytdi '+fk(sv.qarz_qaytdi)):'shu oy'),'#C65911','tsv',null)+
       '</div>';
 
     /* 2-qator: bo'limlar */
@@ -11750,7 +11752,8 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
            :'<div class="ds-w">⏳ Savdo bazasidan olinyapti…</div>')+
        barOnly(sv?sv.foyda:o.mag_f,mx,'#1F4E79')+'</div>';
     h+='<div class="dsec" onclick="_dashGo(\'t2c\')"><div class="ds-h"><b>🏗️ Birja</b><span>'+o.bir_n+' shartnoma · marja '+pc(o.bir_f,o.bir_k)+'</span></div>'+
-       '<div class="ds-g"><span>Summa<b>'+f(o.bir_k)+'</b></span><span>Tannarx<b>'+f(o.bir_tan||o.bir_ch)+'</b></span><span>Foyda<b style="color:'+(o.bir_f>=0?'#1F7A3D':'#C00000')+'">'+f(o.bir_f)+'</b></span></div>'+
+       '<div class="ds-g"><span>Kirim<b>'+f(o.bir_k)+'</b></span><span>Chiqim (soliq bilan)<b>'+f(o.bir_ch)+'</b></span><span>Foyda<b style="color:'+(o.bir_f>=0?'#1F7A3D':'#C00000')+'">'+f(o.bir_f)+'</b></span></div>'+
+       ((o.bir_tan>0&&Math.abs(o.bir_tan-o.bir_ch)>1000)?('<div class="ds-w">Shartnomalar bo‘yicha: summa '+f(o.bir_rsum||0)+' · tannarx '+f(o.bir_tan)+'</div>'):'')+
        (o.bir_kut?'<div class="ds-w">⏳ Kutilmoqda: '+f(o.bir_kut)+'</div>':'')+
        barOnly(o.bir_f,mx,'#C65911')+'</div>';
     h+='<div class="dsec" onclick="_dashGo(\'t2b\')"><div class="ds-h"><b>🔧 Tunukafon</b><span>marja '+pc(o.tun_f,o.tun_k)+'</span></div>'+
