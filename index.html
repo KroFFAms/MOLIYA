@@ -2574,21 +2574,29 @@ function render(){
         totK+=(m.kelgan||0);
         if(m.nom&&m.nom.includes('$')) totTD+=(m.tolandi||0);
         else totT+=(m.tolandi||0);
-        totA+=(m.astatka||0);
       });
     });
+    /* QARZ — bu QOLDIQ, oylarni qo'shib bo'lmaydi: oxirgi oyniki olinadi */
+    var _qLast=null;
+    for(var _qi=dispOys.length-1;_qi>=0;_qi--){
+      var _qm=dispOys[_qi];
+      if(od[_qm]&&((od[_qm].suppliers&&od[_qm].suppliers.length)||od[_qm].qarz_som||od[_qm].qarz_d)){_qLast=_qm;break;}
+    }
+    if(_qLast===null)_qLast=dispOys[dispOys.length-1];
+    totA=Number((od[_qLast]&&od[_qLast].qarz_som)||0);
     h3+='<div class="cards">';
     h3+='<div class="card"><div class="lbl">Jami kelgan tovar</div><div class="val">'+Math.round(totK).toLocaleString('ru-RU')+'</div></div>';
     h3+='<div class="card"><div class="lbl">Jami tolandi</div>'+
       '<div class="val pos">'+Math.round(totT).toLocaleString('ru-RU')+' som</div>'+
       (totTD>0?'<div style="font-size:11px;color:#2E75B6;padding-top:2px">+ '+totTD.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' $</div>':'')+
       '</div>';
-    h3+='<div class="card"><div class="lbl">Qarz astatka</div><div class="val '+(totA>0?'neg':'')+'">'+Math.round(totA).toLocaleString('ru-RU')+'</div></div>';
+    h3+='<div class="card"><div class="lbl">Qarz astatka (so\u2019mda)</div><div class="val '+(totA>0?'neg':'')+'">'+Math.round(totA).toLocaleString('ru-RU')+'</div>'+
+      '<div class="sub" style="font-size:10px;color:#888">'+(typeof OY!=='undefined'?OY[_qLast]:'')+' oyi oxiriga</div></div>';
     h3+='<div class="card"><div class="lbl">Taminotchilar</div><div class="val">'+sups.length+'</div></div>';
     // Dollar astatka - qarz_d dan to'g'ridan-to'g'ri
-    var totD=dispOys.reduce(function(s,i){return s+((od[i]&&od[i].qarz_d)||0);},0);
+    var totD=Number((od[_qLast]&&od[_qLast].qarz_d)||0);
     h3+='<div class="card"><div class="lbl">$ Astatka</div><div class="val '+(totD>0?'neg':'pos')+'">'+totD.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g," ")+'</div></div>';
-    var _lm=dispOys[dispOys.length-1];
+    var _lm=_qLast;
     var _kurs=Number((od[_lm]&&od[_lm].kurs_usd)||0);
     var _dsom=Math.round(totD*_kurs);
     h3+='<div class="card" style="background:'+(_kurs?'#FFF0EE':'#FCE4D6')+'"><div class="lbl">JAMI QARZ (so\u2019m + $)</div>'+
@@ -2657,8 +2665,10 @@ function render(){
         if(mLast && mLast.astatka!==undefined){ ja=mLast.astatka; break; }
       }
       if(!ja)ja=jk-jt;
+      /* "Oldingi qarz" — davr BOSHIDAGI qoldiq; oylarni qo'shib bo'lmaydi */
       var jo=0;
-      dispOys.forEach(function(i){var m=sup.months[i]||{};jo+=(m.oldingi||0);});
+      for(var _oi=0;_oi<dispOys.length;_oi++){var _om=sup.months[dispOys[_oi]];
+        if(_om&&_om.oldingi!==undefined&&_om.oldingi!==null){jo=_om.oldingi||0;break;}}
       var jularq=0;
       dispOys.forEach(function(i){var m=sup.months[i]||{};jularq+=(m.ular_q||0);});
       var row='<td style="font-weight:500">'+sup.nom+'</td>';
