@@ -12437,5 +12437,193 @@ if(typeof _re==='function'){
 setTimeout(banner,1200);
 })();
 </script>
+
+<script>
+/* ===== OYLARNI BOG'LASH: zanjir bo'ylab "Oldingi qarz" ni yangilash ===== */
+(function(){
+if(window._chW)return; window._chW=1;
+function N(v){return Math.round(Number(v)||0);}
+function fmtS(n){try{return fmt(n);}catch(e){return String(n);}}
+function oyNm(oi){try{return _OYNM[oi];}catch(e){return String(oi+1);}}
+function months(D){
+  var a=[];
+  try{Object.keys(D||{}).forEach(function(y){ if(!/^\d{4}$/.test(y))return;
+    Object.keys(D[y]).forEach(function(k){ if(!/^\d+$/.test(k))return;
+      if(!D[y][k]||!D[y][k]._raw)return;
+      a.push({y:y,oi:Number(k),ord:Number(y)*12+Number(k)});});});}catch(e){}
+  a.sort(function(p,q){return p.ord-q.ord;});
+  return a;
+}
+var CHOPT={sup:1,supAdd:0,tun:0,tunAdd:0,kurs:1};
+window._chSet=function(k,v){CHOPT[k]=v?1:0;_chPreview();};
+function chainRun(D,commit){
+  var O=CHOPT;
+  var ms=months(D),comp={},touched=[],i;
+  for(i=1;i<ms.length;i++){
+    var cu=ms[i], pv=ms[i-1];
+    var praw=D[pv.y][pv.oi]._raw, craw=D[cu.y][cu.oi]._raw;
+    if(!praw||!craw)continue;
+    var ch={y:cu.y,oi:cu.oi,sup:[],tun:[],kurs:null};
+    /* --- ta'minotchilar --- */
+    var prevAst={};
+    (praw.suppliers||[]).forEach(function(s){var nm=(s.nom||'').trim();if(!nm)return;
+      var v=0;try{v=N(_supAst(praw,s));}catch(e){v=N(s.astatka);}
+      prevAst[nm]=v;});
+    if(!craw.suppliers)craw.suppliers=[];
+    var seen={};
+    craw.suppliers.forEach(function(t){
+      var nm=(t.nom||'').trim(); if(!nm)return; seen[nm]=1;
+      if(!O.sup)return;
+      var neu = (prevAst[nm]!=null) ? prevAst[nm] : (t._koch?0:null);
+      if(neu==null)return;
+      var old=N(t.oldingi);
+      if(Math.abs(neu-old)<1)return;
+      ch.sup.push({nom:nm,old:old,neu:neu});
+      t.oldingi=neu;
+    });
+    Object.keys(prevAst).forEach(function(nm){
+      if(!O.supAdd)return;
+      if(seen[nm])return; if(Math.abs(prevAst[nm])<1)return;
+      craw.suppliers.push({nom:nm,oldingi:prevAst[nm],ular_q:0,kelgan:0,tolandi:0,astatka:prevAst[nm],_koch:(pv.oi+1)+'.'+pv.y});
+      ch.sup.push({nom:nm,old:0,neu:prevAst[nm],add:1});
+    });
+    /* --- oldingi kurs --- */
+    var pk=N(praw.kurs_usd), ck=N(craw.oldingi_kurs);
+    if(O.kurs&&pk&&Math.abs(pk-ck)>=1){ch.kurs={old:ck,neu:pk};craw.oldingi_kurs=pk;}
+    /* --- tunukafon xaridorlari --- */
+    var pcomp=comp[pv.y+'_'+pv.oi]||D[pv.y][pv.oi];
+    var pbuy=(pcomp&&pcomp.tun_buyers)||[];
+    var pq={}; pbuy.forEach(function(b){var nm=(b.nom||'').trim();if(nm)pq[nm]=N(b.qarz);});
+    if(craw.tunikafon){
+      if(!craw.tunikafon.buyers)craw.tunikafon.buyers=[];
+      var tseen={};
+      craw.tunikafon.buyers.forEach(function(t){
+        var nm=(t.nom||'').trim(); if(!nm)return; tseen[nm]=1;
+        if(!O.tun)return;
+        var neu=(pq[nm]!=null)?pq[nm]:(t._koch?0:null);
+        if(neu==null)return;
+        var old=N(t.oldingi);
+        if(Math.abs(neu-old)<1)return;
+        ch.tun.push({nom:nm,old:old,neu:neu}); t.oldingi=neu;
+      });
+      Object.keys(pq).forEach(function(nm){ if(!O.tunAdd)return; if(tseen[nm])return; if(Math.abs(pq[nm])<1)return;
+        craw.tunikafon.buyers.push({nom:nm,kv:0,narx:0,summa:0,tolandi:0,ustaga:0,oldingi:pq[nm],_koch:(pv.oi+1)+'.'+pv.y});
+        if(craw.tunikafon.days)craw.tunikafon.days.push({c:0,d:0,e:0,f:0,g:0,h:0,i:0,j:0,k:0,l:0});
+        ch.tun.push({nom:nm,old:0,neu:pq[nm],add:1}); });
+    }
+    /* qayta hisoblash */
+    var d=null; try{d=computeFromRaw(craw);}catch(e){d=null;}
+    if(d)comp[cu.y+'_'+cu.oi]=d;
+    var changed=(ch.sup.length||ch.tun.length||ch.kurs);
+    if(changed){
+      touched.push(ch);
+      if(commit&&d){
+        var oldo=D[cu.y][cu.oi],nd={},k,k2;
+        for(k in oldo)nd[k]=oldo[k];
+        for(k2 in d){var v=d[k2];if(Array.isArray(v)&&v.length===0&&Array.isArray(oldo[k2])&&oldo[k2].length>0)continue;nd[k2]=v;}
+        nd._raw=craw; nd.sana=new Date().toLocaleDateString('ru-RU');
+        D[cu.y][cu.oi]=nd;
+        try{_DIRTY[_dkey(cu.y,cu.oi)]={y:String(cu.y),oi:Number(cu.oi),t:Date.now()};_dirtySave();}catch(e){}
+      }else if(commit){ D[cu.y][cu.oi]._raw=craw; }
+    }
+  }
+  return touched;
+}
+function host(){
+  var h=document.getElementById('chRep');
+  if(h)return h;
+  var anc=document.querySelector('button[onclick="supCarryBtn()"]')||document.querySelector('button[onclick="birjaCarryBtn()"]');
+  h=document.createElement('div');h.id='chRep';
+  if(anc&&anc.parentNode)anc.parentNode.insertBefore(h,anc.nextSibling);
+  else{h.style.cssText='position:fixed;left:3%;right:3%;top:8%;max-height:80%;overflow:auto;z-index:99999;background:#fff;box-shadow:0 8px 32px rgba(0,0,0,.3);border-radius:10px;padding:6px';document.body.appendChild(h);}
+  return h;
+}
+window._chPreview=function(){
+  var D2;
+  try{D2=JSON.parse(JSON.stringify(DB));}catch(e){alert('Baza nusxasini olish imkoni bo‘lmadi.');return;}
+  var t=chainRun(D2,false), h=host();
+  function OPTS(){
+    function cb(k,lbl){return '<label style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;font-size:11.5px;cursor:pointer;white-space:nowrap">'+
+      '<input type="checkbox" '+(CHOPT[k]?'checked':'')+' onchange="_chSet(\''+k+'\',this.checked)" style="cursor:pointer"> '+lbl+'</label>';}
+    return '<div style="margin:0 0 10px;padding:8px 10px;background:#F7FAFD;border:1px solid #e3ecf5;border-radius:7px">'+
+      '<div style="font-size:11px;color:#888;margin-bottom:6px">Nimalar yangilansin:</div>'+
+      cb('sup','\ud83d\udce6 Ta\u2019minotchi \u201cOldingi qarz\u201d')+
+      cb('supAdd','\u2795 Yetishmagan ta\u2019minotchi qatorini qo\u2018shish')+
+      cb('kurs','\ud83d\udcb1 Oldingi kurs')+
+      '<br>'+cb('tun','\ud83d\udd27 Tunukafon xaridor qarzi')+
+      cb('tunAdd','\u2795 Yetishmagan xaridor qatorini qo\u2018shish')+'</div>';
+  }
+  if(!t.length){
+    h.innerHTML='<div style="margin:8px 0;padding:11px 13px;background:#fff;border:1px solid #b9d3ec;border-radius:9px;font-size:12px">'+OPTS()+'<div style="padding:8px 11px;background:#E8F5E9;border:1px solid #b9ddbd;border-radius:7px;color:#2e6b33">\u2705 Tanlangan bo\u2018limlar bo\u2018yicha o\u2018zgartiriladigan narsa topilmadi.</div><div style="margin-top:8px"><button type="button" onclick="var e=document.getElementById(\'chRep\');if(e)e.innerHTML=\'\'" style="background:#fff;border:1px solid #ddd;border-radius:6px;padding:5px 11px;font-size:11.5px;cursor:pointer;font-family:inherit">Yopish</button></div></div>';
+    return;
+  }
+  var sum='',det='',ns=0,nt=0,nk=0;
+  t.forEach(function(r){
+    ns+=r.sup.length;nt+=r.tun.length;if(r.kurs)nk++;
+    var nm=oyNm(r.oi)+' '+r.y;
+    sum+='<tr><td style="padding:4px 8px;border-bottom:1px solid #eee">'+nm+'</td>'+
+      '<td style="padding:4px 8px;text-align:right;border-bottom:1px solid #eee">'+(r.sup.length||'—')+'</td>'+
+      '<td style="padding:4px 8px;text-align:right;border-bottom:1px solid #eee">'+(r.tun.length||'—')+'</td>'+
+      '<td style="padding:4px 8px;text-align:center;border-bottom:1px solid #eee">'+(r.kurs?'✓':'—')+'</td></tr>';
+    r.sup.forEach(function(x){
+      det+='<tr><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap">'+nm+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">📦 '+x.nom+(x.add?' <span style="color:#1F7A3D">(yangi qator)</span>':'')+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;color:#888;white-space:nowrap">'+fmtS(x.old)+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;font-weight:600;color:#1F4E79;white-space:nowrap">'+fmtS(x.neu)+'</td></tr>';});
+    r.tun.forEach(function(x){
+      det+='<tr><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap">'+nm+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">🔧 '+x.nom+(x.add?' <span style="color:#1F7A3D">(yangi qator)</span>':'')+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;color:#888;white-space:nowrap">'+fmtS(x.old)+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;font-weight:600;color:#1F4E79;white-space:nowrap">'+fmtS(x.neu)+'</td></tr>';});
+    if(r.kurs)det+='<tr><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">'+nm+'</td>'+
+      '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">💱 Oldingi kurs</td>'+
+      '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;color:#888">'+fmtS(r.kurs.old)+'</td>'+
+      '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;font-weight:600;color:#1F4E79">'+fmtS(r.kurs.neu)+'</td></tr>';
+  });
+  h.innerHTML='<div style="margin:8px 0;padding:11px 13px;background:#fff;border:1px solid #b9d3ec;border-radius:9px;font-size:12px">'+
+    '<div style="font-weight:700;color:#1F4E79;margin-bottom:8px">🔄 Zanjir bo‘yicha yangilanadi — '+t.length+' ta oy, '+ns+' ta ta’minotchi, '+nt+' ta Tunukafon xaridori'+(nk?(', '+nk+' ta kurs'):'')+
+    ' <button type="button" onclick="var e=document.getElementById(\'chRep\');if(e)e.innerHTML=\'\'" style="float:right;background:#fff;border:1px solid #ddd;border-radius:5px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit">✕</button></div>'+
+    OPTS()+
+    '<div style="font-size:11.5px;color:#666;margin-bottom:9px">Faqat <b>“Oldingi qarz”</b> kataklari to‘g‘rilanadi. Kelgan, To’landi, Ularning qarzi va boshqa hech narsa o‘zgarmaydi.</div>'+
+    '<table style="border-collapse:collapse;font-size:12px;margin-bottom:10px"><thead><tr style="background:#1F4E79;color:#fff">'+
+    '<th style="padding:4px 8px;text-align:left">Oy</th><th style="padding:4px 8px">Ta’minotchi</th><th style="padding:4px 8px">Tunukafon</th><th style="padding:4px 8px">Kurs</th></tr></thead><tbody>'+sum+'</tbody></table>'+
+    '<details open><summary style="cursor:pointer;color:#1F4E79;font-weight:600;margin-bottom:6px">📄 Batafsil (eski → yangi)</summary>'+
+    '<div style="max-height:340px;overflow:auto;border:1px solid #eee;border-radius:6px;margin-top:6px">'+
+    '<table style="border-collapse:collapse;font-size:11.5px;width:100%"><thead><tr style="background:#f5f7fa;position:sticky;top:0">'+
+    '<th style="padding:4px 7px;text-align:left">Oy</th><th style="padding:4px 7px;text-align:left">Nomi</th>'+
+    '<th style="padding:4px 7px;text-align:right">Eski</th><th style="padding:4px 7px;text-align:right">Yangi</th></tr></thead><tbody>'+det+'</tbody></table></div></details>'+
+    '<div style="margin-top:10px"><button type="button" onclick="_chApply()" style="background:#1F7A3D;color:#fff;border:none;border-radius:6px;padding:7px 15px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">✅ Tasdiqlash va yozish</button>'+
+    ' <span style="color:#888;font-size:11px">— avval 💾 Zaxira oling</span></div></div>';
+  try{h.scrollIntoView({block:'center'});}catch(e){}
+};
+window._chApply=function(){
+  if(!confirm('Zanjir bo‘ylab barcha oylarning “Oldingi qarz” kataklari yangilanadi va saqlanadi.\n\nZaxira olganingizga ishonchingiz komilmi?'))return;
+  var t=chainRun(DB,true);
+  try{save();}catch(e){}
+  try{var c=entryYM(),oi=Number(c.m)-1;
+    if(DB[c.y]&&DB[c.y][oi]&&DB[c.y][oi]._raw){window.ENTRY=JSON.parse(JSON.stringify(DB[c.y][oi]._raw));renderEntry();}
+  }catch(e){}
+  try{render();}catch(e){}
+  t.forEach(function(r){try{if(typeof cloudPushMonth==='function')cloudPushMonth(r.y,r.oi);}catch(e){}});
+  var h=document.getElementById('chRep');
+  if(h)h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#E8F5E9;border:1px solid #b9ddbd;border-radius:8px;font-size:12px;color:#2e6b33">✅ '+t.length+' ta oy yangilandi va bulutga yuborildi.</div>';
+  alert('✅ '+t.length+' ta oy zanjir bo‘yicha yangilandi va saqlandi.');
+};
+function addBtn(){
+  try{
+    var anc=document.querySelector('button[onclick="supCarryBtn()"]');
+    if(!anc||document.getElementById('chBtn'))return;
+    var b=document.createElement('button');
+    b.id='chBtn';b.type='button';b.setAttribute('onclick','_chPreview()');
+    b.style.cssText='margin:2px 0 8px 8px;background:#fff;border:1px solid #b9d3ec;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;color:#1F4E79;font-weight:600;font-family:inherit';
+    b.innerHTML='🔄 Oylarni bog‘lash (zanjirni yangilash)';
+    anc.parentNode.insertBefore(b,anc.nextSibling);
+  }catch(e){}
+}
+var _re=window.renderEntry;
+if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(addBtn,0);return r;};}
+setTimeout(addBtn,1300);
+})();
+</script>
 </body>
 </html>
