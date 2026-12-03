@@ -1525,7 +1525,15 @@ function cloudPullAll(cb,jim){
     .then(function(rows){
       if(!Array.isArray(rows)){_sbStatus('⚠️ Bulut javobi noto’g’ri');cb&&cb(false);return;}
       var diff=_pullDiff(rows);
-      var kam=diff.filter(function(d){return d.kam});
+      var _nwTs=function(r){var q=r.payload||{};return Number(q._ts)||(r.updated_at?Date.parse(r.updated_at):0)||0;};
+      var _tsMap={}; rows.forEach(function(r){ if(r.y!=null&&r.oi!=null)_tsMap[String(r.y)+'_'+String(r.oi)]=_nwTs(r); });
+      var kam=diff.filter(function(d){
+        if(!d.kam)return false;
+        var cur=(DB[d.y]&&DB[d.y][d.oi]);
+        var cT=Number(cur&&cur._ts)||0, nT=_tsMap[String(d.y)+'_'+String(d.oi)]||0;
+        if(cT&&nT&&nT>cT)return false; /* bulutdagisi yangiroq — baribir olinadi, ogohlantirish shart emas */
+        return true;
+      });
       var majbur=false;
       if(!jim && kam.length){
         var msg='⚠️ DIQQAT: bulutdagi nusxada ba’zi oylar shu kompyuterdagidan KAMROQ to‘ldirilgan.\n\n';
@@ -1543,12 +1551,17 @@ function cloudPullAll(cb,jim){
         var cur=(DB[y]&&DB[y][oi]), nw=row.payload||{};
         /* 1) Yuborilmagan o'zgarish bor bo'lsa — hech qachon ustiga yozilmaydi */
         if(_DIRTY[_dkey(y,oi)]){ skip++; return; }
-        /* 2) Bu kompyuterdagi nusxa to'liqroq bo'lsa — faqat HA deb yozilganda olinadi */
-        if(cur&&cur._raw&&_monthScore(cur)>_monthScore(nw)&&!majbur){ skip++; if(jim){ try{ _stamp(y,oi); }catch(e){} } return; }
-        /* 3) Vaqt bo'yicha: bu yerdagisi yangiroq bo'lsa qoladi */
+        /* 2) VAQT BIRINCHI: kim oxirgi o'zgartirgan bo'lsa, o'shaniki qoladi.
+              Ilgari "ko'proq qator = to'g'riroq" edi — o'chirilgan qatorlar shu sababli qaytib kelardi. */
         var cT=Number(cur&&cur._ts)||0;
         var nT=Number(nw&&nw._ts)||(row.updated_at?Date.parse(row.updated_at):0)||0;
-        if(cur&&cur._raw&&cT&&nT&&cT>nT&&!majbur){ skip++; return; }
+        if(cur&&cur._raw&&cT&&nT&&cT!==nT){
+          if(cT>nT&&!majbur){ skip++; return; }   /* bu yerdagisi yangiroq — qoladi */
+          /* bulutdagisi yangiroq — qator soni kamaygan bo'lsa ham olinadi */
+        }else{
+          /* 3) Vaqt noma'lum yoki teng — eski qoida: to'liqroq nusxa qoladi (lekin bulutga qaytarilmaydi) */
+          if(cur&&cur._raw&&_monthScore(cur)>_monthScore(nw)&&!majbur){ skip++; return; }
+        }
         /* 4) Bir xil bo'lsa — yozishning hojati yo'q */
         try{ if(cur&&JSON.stringify(cur._raw)===JSON.stringify(nw._raw)&&_monthScore(cur)===_monthScore(nw)){ return; } }catch(e){}
         apply.push({y:y,oi:oi,nw:nw});
