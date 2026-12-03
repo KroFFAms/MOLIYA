@@ -12314,13 +12314,51 @@ function scanAll(){
   return res;
 }
 window._bkScanAll=function(){
-  var res=scanAll(),cnt=0,tot=0,rep='';
-  res.forEach(function(r){var st=0;r.bad.forEach(function(b){st+=N(b.c.summa);});
+  var res=scanAll(),cnt=0,tot=0;
+  var host=document.getElementById('bkRep');
+  if(!host){
+    var anc=document.getElementById('bkWarn')||document.querySelector('button[onclick="birjaCarryBtn()"]');
+    host=document.createElement('div');host.id='bkRep';
+    if(anc&&anc.parentNode){anc.parentNode.insertBefore(host,anc.nextSibling);}
+    else{host.style.cssText='position:fixed;left:3%;right:3%;top:8%;max-height:80%;overflow:auto;z-index:99999;background:#fff;box-shadow:0 8px 32px rgba(0,0,0,.3);border-radius:10px;padding:6px';document.body.appendChild(host);}
+  }
+  if(!res.length){
+    host.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#E8F5E9;border:1px solid #b9ddbd;border-radius:8px;font-size:12px;color:#2e6b33">✅ Hech bir oyda eskirgan ko‘chirma topilmadi.</div>';
+    return;
+  }
+  var sum='',det='';
+  res.forEach(function(r){
+    var st=0;r.bad.forEach(function(b){st+=N(b.c.summa);});
     cnt+=r.bad.length;tot+=st;
-    rep+='\n• '+(r.oi+1)+'.'+r.y+' — '+r.bad.length+' ta, '+fmtS(st);
-    r.bad.forEach(function(b){rep+='\n     №'+(b.c.shartnoma||'?')+' '+(b.c.xaridor||'')+'  ('+why(b)+')';});});
-  if(!cnt){alert('✅ Hech bir oyda eskirgan ko‘chirma topilmadi.');return;}
-  alert('⚠️ Jami '+cnt+' ta eskirgan shartnoma, '+fmtS(tot)+':\n'+rep+'\n\nHammasini bir yo‘la tozalash uchun “🧹 Barcha oylardan tozalash” tugmasini bosing.');
+    var nm=(_OYNM&&_OYNM[r.oi])?_OYNM[r.oi]:(r.oi+1);
+    sum+='<tr><td style="padding:4px 8px;border-bottom:1px solid #eee">'+nm+' '+r.y+'</td>'+
+      '<td style="padding:4px 8px;text-align:right;border-bottom:1px solid #eee">'+r.bad.length+' ta</td>'+
+      '<td style="padding:4px 8px;text-align:right;border-bottom:1px solid #eee;font-weight:600;color:#a32d2d;white-space:nowrap">'+fmtS(st)+'</td></tr>';
+    r.bad.forEach(function(b){
+      det+='<tr><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap">'+nm+' '+r.y+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap">№'+(b.c.shartnoma||'?')+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;max-width:240px;overflow:hidden;text-overflow:ellipsis">'+String(b.c.xaridor||'').slice(0,40)+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;white-space:nowrap">'+fmtS(N(b.c.summa))+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap;color:#a32d2d">'+why(b)+'</td></tr>';
+    });
+  });
+  host.innerHTML=
+    '<div style="margin:8px 0;padding:11px 13px;background:#fff;border:1px solid #f0b8b8;border-radius:9px;font-size:12px">'+
+    '<div style="font-weight:700;color:#a32d2d;margin-bottom:8px">⚠️ Jami '+cnt+' ta eskirgan ko‘chirma — '+fmtS(tot)+
+    ' <button type="button" onclick="var e=document.getElementById(\'bkRep\');if(e)e.innerHTML=\'\'" style="float:right;background:#fff;border:1px solid #ddd;border-radius:5px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit">✕</button></div>'+
+    '<table style="border-collapse:collapse;font-size:12px;margin-bottom:10px"><thead><tr style="background:#1F4E79;color:#fff">'+
+    '<th style="padding:4px 8px;text-align:left">Oy</th><th style="padding:4px 8px">Soni</th><th style="padding:4px 8px">Summa</th></tr></thead><tbody>'+sum+
+    '<tr style="background:#EEF4FB;font-weight:700"><td style="padding:5px 8px">JAMI</td><td style="padding:5px 8px;text-align:right">'+cnt+' ta</td>'+
+    '<td style="padding:5px 8px;text-align:right;color:#a32d2d;white-space:nowrap">'+fmtS(tot)+'</td></tr></tbody></table>'+
+    '<details><summary style="cursor:pointer;color:#1F4E79;font-weight:600;margin-bottom:6px">📄 Batafsil ro‘yxat ('+cnt+' ta)</summary>'+
+    '<div style="max-height:320px;overflow:auto;border:1px solid #eee;border-radius:6px;margin-top:6px">'+
+    '<table style="border-collapse:collapse;font-size:11.5px;width:100%"><thead><tr style="background:#f5f7fa;position:sticky;top:0">'+
+    '<th style="padding:4px 7px;text-align:left">Oy</th><th style="padding:4px 7px;text-align:left">Shartnoma</th>'+
+    '<th style="padding:4px 7px;text-align:left">Xaridor</th><th style="padding:4px 7px;text-align:right">Summa</th>'+
+    '<th style="padding:4px 7px;text-align:left">Asli</th></tr></thead><tbody>'+det+'</tbody></table></div></details>'+
+    '<div style="margin-top:10px"><button type="button" onclick="_bkFixAll()" style="background:#C00000;color:#fff;border:none;border-radius:6px;padding:7px 14px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">🧹 Barcha oylardan tozalash</button>'+
+    ' <span style="color:#888;font-size:11px">— avval 💾 Zaxira oling</span></div></div>';
+  try{host.scrollIntoView({block:'center'});}catch(e){}
 };
 
 /* --- barcha oylardan tozalash (zanjir bilan) --- */
