@@ -7242,7 +7242,7 @@ br+='<div style="font-size:11px;color:#888">\ud83d\udc64 <b>Sof qoldiq</b> = sum
       '</div>';
   }
   sp+='</div>';
-  sp+='<button type="button" onclick="supCarryBtn()" style="margin:2px 0 8px 8px;background:#fff;border:1px solid #e0d5c5;border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;color:#7d4b1f;font-weight:600">↳ O‘tgan oy qarzini ko‘chirish</button>';
+  sp+='<button type="button" onclick="supCarryBtn()" style="margin:2px 0 8px 8px;background:#fff;border:1px solid #e0d5c5;border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;color:#7d4b1f;font-weight:600">↳ O‘tgan oy qarzini ko‘chirish</button>'+'<button type="button" onclick="_usd2som()" style="margin:2px 0 8px 8px;background:#1F7A3D;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;font-weight:600;font-family:inherit">\ud83d\udcb1 Dollar qarzini so\u2019mga o\u2019tkazish</button>';
   sp+='<label style="margin-left:8px;font-size:11px;color:#888;cursor:pointer"><input type="checkbox" '+(_man?'checked':'')+' onchange="window._supManual=this.checked;renderEntry()"> qo’lda tuzatish ustunlarini ko’rsatish'+(_anyMan&&!_man?' <span style="color:#a07a2a">(ba’zi ta’minotchilarda qo’lda yozilgan summa bor)</span>':'')+'</label>';
   if(E._tamMigLog)sp+='<div style="font-size:11px;color:#375623;margin-top:6px">✅ Avtomatik bog‘lash: '+E._tamMigLog+'.</div>';
   sp+='<div style="margin-top:10px;background:#faf7f2;border:1px solid #e8e2d8;border-radius:8px;padding:9px 10px"><b style="font-size:11.5px;color:#7d4b1f">📅 Har ta’minotchi bo’yicha — qachon nima olindi, qancha to’landi</b><div id="tamDet" style="margin-top:7px">'+_tamDetHtml()+'</div></div>';
@@ -11840,6 +11840,8 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
     var pv=prevM(DM.y,DM.m),op=pv?calc(pv.y,pv.m):null;
     var sv=DM.sv[DM.y+'-'+DM.m]||null;
     if(!sv)svGet(DM.y,DM.m,function(t){if(t)renderDash();});
+    /* sklad qoldig'i — o'zi yuklanadi (seansda bir marta) */
+    if(!DM.sk&&!DM.skBusy&&!DM.skTried){DM.skTried=1;setTimeout(function(){try{_dashSklad();}catch(e){}},400);}
 
     var h='<div class="dwrap">';
     /* sarlavha */
@@ -11856,6 +11858,8 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
       kpi('🏦','Kassa qoldig‘i',f(o.kassa),'oy oxiriga','#7030A0','t1',null)+
       kpi('📦','Ta’minotchi qarzi',f(o.qarz_som),(o.qarz_d?('+ $ '+f(o.qarz_d)+' dollarda'):'so‘mda'),'#C00000','t3',null)+
       kpi('👥','Mijoz qarzi',(mijQarz==null?'—':f(mijQarz)),(sv?('berdik '+fk(sv.qarzga)+' · qaytdi '+fk(sv.qarz_qaytdi)):'shu oy'),'#C65911','tsv',null)+
+      kpi('📦','Skladdagi tovar',(DM.sk?f(DM.sk.tan):(DM.skBusy?'⏳':'—')),
+          (DM.sk?(f(DM.sk.xil)+' xil · kutilayotgan foyda '+fk(DM.sk.sot-DM.sk.tan)):'Savdo bazasidan olinmoqda…'),'#C65911',null,null)+
       '</div>';
 
     /* 2-qator: bo'limlar */
@@ -12152,6 +12156,247 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
     fr.onerror=function(){alert('Faylni o‘qib bo‘lmadi.');};
     fr.readAsArrayBuffer(file);
   }
+})();
+</script>
+<script>
+/* ===== 💱 Dollar qarzini so'mga o'tkazish ===== */
+(function(){
+  if(window._u2sW)return;window._u2sW=1;
+  function N(v){var n=parseFloat(String(v==null?'':v).replace(/[\s\u00a0]/g,'').replace(',','.'));return isFinite(n)?n:0;}
+  function ast(s,ag){var a=ag[(s.nom||'').trim()]||{kelgan:0,tolandi:0};
+    try{var m=_supManEff(s,a,_eGate());return N(s.oldingi)-N(s.ular_q)+m.k+a.kelgan-(m.t+a.tolandi);}
+    catch(e){return N(s.oldingi)-N(s.ular_q)+N(s.kelgan)-N(s.tolandi);}}
+  function base(nm){return String(nm||'').replace(/\s*\(\s*\$\s*\)\s*$/,'').replace(/\s*\$\s*$/,'').trim();}
+  /* apostrof har xil yozilgan bo'lishi mumkin: so'm / so’m / so`m */
+  function key(nm){return String(nm||'').toLowerCase().replace(/[’‘`´]/g,"'").replace(/\s+/g,' ').trim();}
+  window._usd2som=function(){
+    if(!window.ENTRY){alert('Avval oyni tanlang.');return;}
+    var S=ENTRY.suppliers||[];
+    var ag={};try{ag=_xrSupAgg(ENTRY.xarid&&ENTRY.xarid.rows);}catch(e){}
+    var us=[];
+    S.forEach(function(s){
+      if(String(s.nom||'').indexOf('$')<0)return;
+      var a=ast(s,ag);if(Math.abs(a)<0.005)return;
+      us.push({s:s,a:a});});
+    if(!us.length){alert('Qoldig‘i bor dollarli ta’minotchi yo‘q.');return;}
+    /* XAVFSIZLIK: so'm summasi adashib dollar qatoriga tushgan bo'lsa — to'xtaymiz */
+    var shub=us.filter(function(u){return Math.abs(u.a)>100000;});
+    if(shub.length){
+      alert('⛔ To‘xtatildi — dollar qatorlarida haqiqatga to‘g‘ri kelmaydigan raqam bor:\n\n'+
+        shub.map(function(u){return '  • '+u.s.nom+'  '+Math.round(u.a).toLocaleString('ru-RU')+' $';}).join('\n')+
+        '\n\nBu so‘mdagi summa adashib dollar qatoriga tushgani bildiradi.\n'+
+        'Avval o‘shalarni to‘g‘rilang, keyin qaytadan urinib ko‘ring.');
+      return;}
+    var kDef=N(ENTRY.kurs_usd)||N(ENTRY.oldingi_kurs)||0;
+    var kv=prompt('Qaysi kurs bo‘yicha o‘tkazilsin?\n\n'+us.length+' ta dollarli ta’minotchi qoldig‘i so‘mga aylantiriladi.',kDef?String(Math.round(kDef)):'');
+    if(kv==null)return;
+    var K=N(kv);
+    if(!(K>0)){alert('Kurs noto‘g‘ri.');return;}
+    var idx={};S.forEach(function(x,i){idx[key(x.nom)]=i;});
+    /* mavjud so'm qatorlarida qaysi apostrof ishlatilganini aniqlaymiz */
+    var apos="'";
+    for(var _i=0;_i<S.length;_i++){var _n=String(S[_i].nom||'');
+      if(/\(so[’'`]m\)/.test(_n)){apos=_n.indexOf('so’m')>=0?'’':"'";break;}}
+    var plan=[],jami=0;
+    us.forEach(function(u){
+      var nb=base(u.s.nom), som=Math.round(u.a*K);
+      /* so'm qatorini nomi bo'yicha qidiramiz (qavs ichidagi yozuv har xil bo'lishi mumkin) */
+      var ti=null,tiBosh=null;
+      for(var _j=0;_j<S.length;_j++){
+        var _nm=String(S[_j].nom||'');
+        if(_nm.indexOf('$')>=0)continue;
+        if(key(base(_nm))!==key(nb))continue;
+        var _bor=N(S[_j].oldingi)||N(S[_j].kelgan)||N(S[_j].tolandi);
+        if(_bor){ti=_j;break;}            /* ma'lumoti bor qatorga qo'shamiz */
+        if(tiBosh==null)tiBosh=_j;        /* bo'shi zaxira */
+      }
+      if(ti==null)ti=tiBosh;
+      var nm=(ti!=null)?S[ti].nom:(nb+' (so'+apos+'m)');
+      jami+=som;
+      plan.push({usd:u.s,sum:som,a:u.a,nom:nm,ti:ti});});
+    var txt=plan.slice(0,12).map(function(p){
+      return '  • '+p.usd.nom+'  '+p.a.toFixed(2)+' $  →  '+p.nom+'  '+p.sum.toLocaleString('ru-RU');}).join('\n');
+    if(!confirm('💱 Kurs '+Math.round(K).toLocaleString('ru-RU')+'\n\n'+
+      plan.length+' ta ta’minotchi so‘mga o‘tkaziladi, jami '+Math.round(jami).toLocaleString('ru-RU')+' so‘m:\n\n'+
+      txt+(plan.length>12?'\n  …':'')+
+      '\n\nDollar qatorlari nolga tushadi. Davom etamizmi?'))return;
+    plan.forEach(function(p){
+      var ti=p.ti;
+      if(ti==null){
+        S.push({nom:p.nom,oldingi:p.sum,ular_q:0,kelgan:0,tolandi:0,astatka:p.sum});
+        idx[key(p.nom)]=S.length-1;
+      }else{
+        S[ti].oldingi=N(S[ti].oldingi)+p.sum;
+      }
+      /* dollar qatorini nolga tushiramiz */
+      p.usd.oldingi=N(p.usd.oldingi)-p.a;
+    });
+    try{renderEntry();}catch(e){}
+    try{autoSaveEntrySilent();}catch(e){}
+    alert('✅ '+plan.length+' ta ta’minotchi so‘mga o‘tkazildi: '+Math.round(jami).toLocaleString('ru-RU')+' so‘m.\n\n'+
+      'Tekshirib chiqing, keyin 💾 Hisoblab saqlash ni bosing.');
+  };
+})();
+</script>
+
+<script>
+/* ===== Ko'chirilgan birja shartnomalarini manba oylar bilan solishtirish ===== */
+(function(){
+if(window._bksW)return; window._bksW=1;
+function N(v){return Number(v)||0;}
+function ck(c){return [(c.shartnoma||''),(c.tovar||''),(c.xaridor||''),(N(c.summa))].join('|');}
+function isKut(h){return String(h||'').toLowerCase().indexOf('kutil')>=0;}
+function fmtS(n){try{return fmt(n);}catch(e){return String(n);}}
+function allMonths(){
+  var a=[];
+  try{Object.keys(DB||{}).forEach(function(y){ if(!/^\d{4}$/.test(y))return;
+    Object.keys(DB[y]).forEach(function(k){ if(!/^\d+$/.test(k))return;
+      var oi=Number(k); if(!DB[y][k]||!DB[y][k]._raw)return;
+      a.push({y:y,oi:oi,ord:Number(y)*12+oi});
+    });});}catch(e){}
+  a.sort(function(p,q){return p.ord-q.ord;});
+  return a;
+}
+/* eng oxirgi (eng yaqin) oldingi oydagi nusxani topadi */
+function origin(c,y,m){
+  var sn=String(c.shartnoma||'').trim(), k=ck(c), ord0=Number(y)*12+(Number(m)-1);
+  var ms=allMonths().filter(function(x){return x.ord<ord0;}).reverse();
+  for(var i=0;i<ms.length;i++){
+    var r=DB[ms[i].y][ms[i].oi]._raw;
+    var rows=(r&&r.birja&&r.birja.contracts)||[];
+    for(var j=0;j<rows.length;j++){
+      var sx=rows[j];
+      var hit = sn ? (String(sx.shartnoma||'').trim()===sn) : (ck(sx)===k);
+      if(hit) return {found:1,h:sx.holat||'',ym:(ms[i].oi+1)+'.'+ms[i].y};
+    }
+  }
+  return {found:0};
+}
+function scan(E,y,m){
+  var out=[];
+  if(!E||!E.birja||!E.birja.contracts)return out;
+  if(!y||!m){y=E.year;m=E.month;}
+  if(!y||!m)return out;
+  E.birja.contracts.forEach(function(c,i){
+    if(!c._koch)return;
+    var o=origin(c,y,m);
+    if(!o.found){out.push({i:i,c:c,sh:'',koch:String(c._koch),gone:1});return;}
+    if(!isKut(o.h)) out.push({i:i,c:c,sh:o.h||'?',koch:o.ym});
+  });
+  return out;
+}
+function why(b){ return b.gone ? (b.koch+' dagi asl shartnoma o‘chirilgan') : (b.koch+' da “'+b.sh+'”'); }
+function curYM(){ try{return entryYM();}catch(e){return {y:(ENTRY&&ENTRY.year),m:(ENTRY&&ENTRY.month)};} }
+window._bkScan=function(E,y,m){var c=curYM();return scan(E||window.ENTRY,y||c.y,m||c.m);};
+
+/* --- shu oy --- */
+window._bkFix=function(){
+  var c=curYM(), bad=scan(window.ENTRY,c.y,c.m);
+  if(!bad.length){alert('✅ Bu oyda eskirgan ko‘chirma yo‘q.');return;}
+  var L='',tot=0;
+  bad.forEach(function(b){tot+=N(b.c.summa);
+    L+='\n  • №'+(b.c.shartnoma||'?')+'  '+(b.c.xaridor||'')+'  '+fmtS(N(b.c.summa))+'   — '+why(b);});
+  if(!confirm('Quyidagi '+bad.length+' ta shartnoma oldingi oyda allaqachon yopilgan (“Tushdi” yoki “Bekor”), lekin bu oyda ham turibdi — birja kirim/chiqimi ikki marta hisoblanyapti.'+L+'\n\nJami: '+fmtS(tot)+'\n\nShu oydan o‘chiramizmi? (oldingi oylarga tegilmaydi)'))return;
+  bad.map(function(b){return b.i;}).sort(function(x,z){return z-x;}).forEach(function(i){ENTRY.birja.contracts.splice(i,1);});
+  try{renderEntry();}catch(e){}
+  try{autoSaveEntrySilent();}catch(e){}
+  alert('✅ '+bad.length+' ta eskirgan shartnoma o‘chirildi. Jami: '+fmtS(tot));
+};
+
+/* --- barcha oylar: faqat ko'rsatadi --- */
+function scanAll(){
+  var res=[];
+  allMonths().forEach(function(mo){
+    var raw=DB[mo.y][mo.oi]._raw;
+    var bad=scan(raw,mo.y,mo.oi+1);
+    if(bad.length)res.push({y:mo.y,oi:mo.oi,bad:bad});
+  });
+  return res;
+}
+window._bkScanAll=function(){
+  var res=scanAll(),cnt=0,tot=0,rep='';
+  res.forEach(function(r){var st=0;r.bad.forEach(function(b){st+=N(b.c.summa);});
+    cnt+=r.bad.length;tot+=st;
+    rep+='\n• '+(r.oi+1)+'.'+r.y+' — '+r.bad.length+' ta, '+fmtS(st);
+    r.bad.forEach(function(b){rep+='\n     №'+(b.c.shartnoma||'?')+' '+(b.c.xaridor||'')+'  ('+why(b)+')';});});
+  if(!cnt){alert('✅ Hech bir oyda eskirgan ko‘chirma topilmadi.');return;}
+  alert('⚠️ Jami '+cnt+' ta eskirgan shartnoma, '+fmtS(tot)+':\n'+rep+'\n\nHammasini bir yo‘la tozalash uchun “🧹 Barcha oylardan tozalash” tugmasini bosing.');
+};
+
+/* --- barcha oylardan tozalash (zanjir bilan) --- */
+function reSave(y,oi,raw){
+  var d=null; try{d=computeFromRaw(raw);}catch(e){d=null;}
+  if(!d){ if(DB[y]&&DB[y][oi])DB[y][oi]._raw=raw; try{_DIRTY[_dkey(y,oi)]={y:String(y),oi:Number(oi),t:Date.now()};_dirtySave();}catch(e2){} return; }
+  var old=DB[y][oi]||{}, nd={},k,k2;
+  for(k in old)nd[k]=old[k];
+  for(k2 in d){var v=d[k2];if(Array.isArray(v)&&v.length===0&&Array.isArray(old[k2])&&old[k2].length>0)continue;nd[k2]=v;}
+  nd._raw=raw; nd.sana=new Date().toLocaleDateString('ru-RU');
+  DB[y][oi]=nd;
+  try{_DIRTY[_dkey(y,oi)]={y:String(y),oi:Number(oi),t:Date.now()};_dirtySave();}catch(e){}
+}
+window._bkFixAll=function(){
+  var res=scanAll();
+  if(!res.length){alert('✅ Hech bir oyda eskirgan ko‘chirma topilmadi.');return;}
+  var cnt=0,tot=0,rep='';
+  res.forEach(function(r){var st=0;r.bad.forEach(function(b){st+=N(b.c.summa);});cnt+=r.bad.length;tot+=st;
+    rep+='\n• '+(r.oi+1)+'.'+r.y+' — '+r.bad.length+' ta, '+fmtS(st);});
+  if(!confirm('⚠️ Barcha oylardan kamida '+cnt+' ta eskirgan ko‘chirma o‘chiriladi (jami '+fmtS(tot)+'):\n'+rep+'\n\nZanjir bo‘ylab (okt → noy → dek) yana topilsa, ular ham o‘chadi.\nHar oy qayta hisoblanadi va saqlanadi.\n\nAvval 💾 Zaxira olganingizga ishonchingiz komilmi?'))return;
+  var done=0,touched=[];
+  /* oldindan keyingisiga: oldingi oy tozalangach, keyingi oyniki ham ko'rinadi */
+  for(var pass=0;pass<5;pass++){
+    var again=false;
+    allMonths().forEach(function(mo){
+      var raw=DB[mo.y][mo.oi]._raw;
+      var bad=scan(raw,mo.y,mo.oi+1);
+      if(!bad.length)return;
+      bad.map(function(b){return b.i;}).sort(function(x,z){return z-x;}).forEach(function(i){raw.birja.contracts.splice(i,1);});
+      done+=bad.length; again=true;
+      if(touched.indexOf(mo.y+'_'+mo.oi)<0)touched.push(mo.y+'_'+mo.oi);
+      reSave(mo.y,mo.oi,raw);
+    });
+    if(!again)break;
+  }
+  try{save();}catch(e){}
+  /* ochiq oyni yangilash */
+  try{var c=curYM();var oi=Number(c.m)-1;
+    if(DB[c.y]&&DB[c.y][oi]&&DB[c.y][oi]._raw){window.ENTRY=JSON.parse(JSON.stringify(DB[c.y][oi]._raw));renderEntry();}
+  }catch(e){}
+  try{render();}catch(e){}
+  touched.forEach(function(t){var p=t.split('_');try{if(typeof cloudPushMonth==='function')cloudPushMonth(p[0],Number(p[1]));}catch(e){}});
+  alert('✅ '+done+' ta eskirgan shartnoma o‘chirildi, '+touched.length+' ta oy qayta hisoblandi va bulutga yuborildi.');
+};
+
+function banner(){
+  try{
+    var btn=document.querySelector('button[onclick="birjaCarryBtn()"]');
+    if(!btn)return;
+    var old=document.getElementById('bkWarn'); if(old&&old.parentNode)old.parentNode.removeChild(old);
+    var c=curYM(), bad=scan(window.ENTRY,c.y,c.m);
+    var others=0; try{scanAll().forEach(function(r){if(!(String(r.y)===String(c.y)&&r.oi===Number(c.m)-1))others+=r.bad.length;});}catch(e){}
+    var d=document.createElement('div'); d.id='bkWarn';
+    var bAll=' <button type="button" onclick="_bkScanAll()" style="background:#fff;border:1px solid #d7deea;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;color:#1F4E79;font-weight:600;font-family:inherit">🔎 Barcha oylarni tekshirish</button>'+
+      ' <button type="button" onclick="_bkFixAll()" style="background:#fff;border:1px solid #f0b8b8;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;color:#a32d2d;font-weight:600;font-family:inherit">🧹 Barcha oylardan tozalash</button>';
+    if(bad.length){
+      var st=0; bad.forEach(function(b){st+=N(b.c.summa);});
+      d.style.cssText='margin:8px 0;padding:9px 12px;background:#FFE9E9;border:1px solid #f0b8b8;border-radius:8px;font-size:12px;color:#a32d2d;line-height:1.5';
+      d.innerHTML='⚠️ <b>'+bad.length+' ta ko‘chirilgan shartnoma eskirgan</b> — oldingi oyda ular yopilgan (“Tushdi” / “Bekor”), lekin bu oyda hamon turibdi. Birja kirim/chiqimi <b>ikki marta</b> hisoblanyapti ('+fmtS(st)+').'+
+        (others?('<div style="margin-top:4px;color:#8a6d1f">➕ boshqa oylarda yana '+others+' ta shunday nusxa bor.</div>'):'')+
+        '<div style="margin-top:7px"><button type="button" onclick="_bkFix()" style="background:#C00000;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:11.5px;cursor:pointer;font-weight:600;font-family:inherit">🧹 Shu oyni tozalash</button>'+bAll+'</div>';
+    }else if(others){
+      d.style.cssText='margin:8px 0;padding:9px 12px;background:#FFF6E0;border:1px solid #e8d59a;border-radius:8px;font-size:12px;color:#8a6d1f;line-height:1.5';
+      d.innerHTML='⚠️ Bu oyda muammo yo‘q, lekin <b>boshqa oylarda '+others+' ta eskirgan ko‘chirma</b> bor.<div style="margin-top:7px">'+bAll+'</div>';
+    }else{
+      d.style.cssText='margin:6px 0;font-size:11px;color:#888';
+      d.innerHTML='<button type="button" onclick="_bkScanAll()" style="background:#fff;border:1px solid #d7deea;border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;color:#1F4E79;font-weight:600;font-family:inherit">🔎 Ko‘chirilgan shartnomalarni tekshirish</button>';
+    }
+    btn.parentNode.insertBefore(d,btn);
+  }catch(e){}
+}
+var _re=window.renderEntry;
+if(typeof _re==='function'){
+  window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(banner,0);return r;};
+}
+setTimeout(banner,1200);
 })();
 </script>
 </body>
