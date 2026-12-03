@@ -2604,6 +2604,53 @@ function render(){
       '<div class="val neg">'+(_kurs?Math.round(totA+_dsom).toLocaleString('ru-RU'):'?')+'</div>'+
       '<div class="sub" style="color:#a32d2d">'+(_kurs?('$ qism: '+_dsom.toLocaleString('ru-RU')+' (kurs '+_kurs.toLocaleString('ru-RU')+')'):'Kiritish \u2192 Ta\u2019minotchilar bo\u2019limiga dollar kursini yozing')+'</div></div>';
     h3+='</div>';
+    /* ===== SODDA KO'RINISH: Keldi / To'landi / Qoldiq ===== */
+    (function(){
+      var oyN=(typeof OY!=='undefined')?OY[_qLast]:_qLast;
+      var L=[];
+      sups.forEach(function(sup){
+        var m=sup.months[_qLast];if(!m)return;
+        var k=Number(m.kelgan)||0,t=Number(m.tolandi)||0,q=Number(m.astatka)||0;
+        if(!k&&!t&&!q)return;
+        L.push({nom:sup.nom,k:k,t:t,q:q,usd:String(sup.nom||'').indexOf('$')>=0});
+      });
+      L.sort(function(a,b){return Math.abs(b.q)-Math.abs(a.q);});
+      var fs=function(v,u){return u?(v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' $'):Math.round(v).toLocaleString('ru-RU');};
+      function blok(usd,sarlavha){
+        var R=L.filter(function(x){return x.usd===usd;});
+        if(!R.length)return '';
+        var sk=0,st=0,sq=0;R.forEach(function(x){sk+=x.k;st+=x.t;sq+=x.q;});
+        var h='<div style="background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:12px 14px;margin-bottom:12px">'+
+          '<div style="font-weight:700;color:#1F4E79;margin-bottom:8px;font-size:14px">'+sarlavha+' \u2014 '+oyN+'</div>'+
+          '<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:420px">'+
+          '<thead><tr style="background:#F1F5FA;color:#1F4E79">'+
+          '<th style="padding:7px 9px;text-align:left">Ta\u2019minotchi</th>'+
+          '<th style="padding:7px 9px;text-align:right">Keldi</th>'+
+          '<th style="padding:7px 9px;text-align:right">To\u2019landi</th>'+
+          '<th style="padding:7px 9px;text-align:right">Qoldiq</th>'+
+          ((!usd&&_kurs>0)?'<th style="padding:7px 9px;text-align:right;font-weight:600;color:#7a8696">\u2248 dollarda</th>':'')+
+          '</tr></thead><tbody>';
+        R.forEach(function(x,i){
+          h+='<tr style="background:'+(i%2?'#fafbfd':'#fff')+';border-bottom:1px solid #f0f3f7">'+
+            '<td style="padding:6px 9px">'+String(x.nom).replace(/</g,'&lt;')+'</td>'+
+            '<td style="padding:6px 9px;text-align:right;color:#7d4b1f">'+(x.k?fs(x.k,usd):'')+'</td>'+
+            '<td style="padding:6px 9px;text-align:right;color:#1F7A3D">'+(x.t?fs(x.t,usd):'')+'</td>'+
+            '<td style="padding:6px 9px;text-align:right;font-weight:700;color:'+(x.q<0?'#1F7A3D':(x.q>0?'#C00000':'#999'))+'">'+(x.q?fs(x.q,usd):'0')+'</td>'+
+            ((!usd&&_kurs>0)?('<td style="padding:6px 9px;text-align:right;color:#8a95a3;font-size:12px">'+(x.q?((x.q/_kurs).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' $'):'')+'</td>'):'')+
+            '</tr>';});
+        h+='<tr style="background:#E8EEF6;font-weight:800"><td style="padding:8px 9px">JAMI</td>'+
+          '<td style="padding:8px 9px;text-align:right">'+fs(sk,usd)+'</td>'+
+          '<td style="padding:8px 9px;text-align:right">'+fs(st,usd)+'</td>'+
+          '<td style="padding:8px 9px;text-align:right;color:'+(sq<0?'#1F7A3D':'#C00000')+'">'+fs(sq,usd)+'</td>'+
+          ((!usd&&_kurs>0)?('<td style="padding:8px 9px;text-align:right;color:#55606d">'+(sq/_kurs).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' $</td>'):'')+
+          '</tr>';
+        h+='</tbody></table></div></div>';
+        return h;}
+      var sd=blok(false,'\ud83d\udcb5 So\u2019mdagi ta\u2019minotchilar')+blok(true,'\ud83d\udcb5 Dollardagi ta\u2019minotchilar');
+      if(sd)h3+=sd+'<div style="font-size:11.5px;color:#9aa4b2;margin:-4px 2px 14px">'+
+        (_kurs>0?('Dollardagi ustun \u2014 faqat ma\u2019lumot uchun, kurs '+Math.round(_kurs).toLocaleString('ru-RU')+'. '):'\u26a0\ufe0f Dollarda ko\u2018rsatish uchun oy oxiridagi kursni kiriting. ')+
+        'Pastda \u2014 oylar kesimidagi batafsil jadval</div>';
+    })();
     /* kurs farqi */
     var _kf=dispOys.reduce(function(a,i){return a+((od[i]&&od[i].kurs_farqi)||0);},0);
     if(Math.abs(_kf)>1000){
@@ -7083,7 +7130,7 @@ function renderEntry(){
     '</select></td>'+
     '<td data-bxu="'+bi+'" style="text-align:right;font-weight:600;color:#375623;white-space:nowrap">'+fmt(_bxUlush(c))+'</td>')+
     '<td>'+_delBtn('birja.contracts',bi)+'</td></tr>';});
-  br+='</tbody></table></div>'+_addBtn('birja.contracts',{shartnoma:'',sana:'',xaridor:'',tovar:'',miqdor:'',summa:0,holat:'Tushdi',oy:'',taminotchi:'',xarajat:0,ichki:0,payme1:0,payme2:0,soliqr:0,xodim:'',ulush:0},'Shartnoma qo\u2019shish');
+  br+='</tbody></table></div>'+_addBtn('birja.contracts',{shartnoma:'',sana:'',xaridor:'',tovar:'',miqdor:'',summa:0,holat:'Tushdi',oy:'',taminotchi:'',xarajat:0,ichki:0,payme1:0,payme2:0,soliqr:0,xodim:'',ulush:0},'Shartnoma qo\u2019shish')+'<button type="button" onclick="_bxImp()" style="margin-left:8px;background:#1F7A3D;color:#fff;border:none;border-radius:7px;padding:7px 14px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">\ud83d\udce5 Exceldan yuklash</button>';
   br+='<div style="font-size:11px;color:#888;margin-top:8px">ℹ️ Birja HR (aylanma) Magazin bo\u2019limidagi JAMI qatorida kiritiladi.</div>';
   br+='<div style="font-size:11px;color:#888">Faqat \u201cTushdi\u201d holatidagilar sotuvga kiradi.</div>';
   br+='<button type="button" onclick="birjaCarryBtn()" style="margin:2px 0 8px;background:#fff;border:1px solid #d7deea;border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;color:#1F4E79;font-weight:600">\u21b3 O\u2018tgan oydan kutilayotganlarni ko\u2018chirish</button>';
@@ -11986,5 +12033,126 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
 .dft td{padding:5px 8px;text-align:right;border-bottom:1px solid #f2f5f8}
 .dbtn{background:#1F4E79;color:#fff;border:none;border-radius:10px;padding:10px 20px;font-size:13px;font-weight:700;cursor:pointer}
 </style>
+<script>
+/* ===== Birja shartnomalarini Exceldan yuklash ===== */
+(function(){
+  if(window._bxiW)return;window._bxiW=1;
+  function nrm(v){return String(v==null?'':v).toLowerCase().replace(/[\s ._'’"`\-\/\\()]+/g,'');}
+  function num(v){
+    if(typeof v==='number')return v;
+    var t=String(v==null?'':v).replace(/[\s ]/g,'').replace(/,/g,'.');
+    t=t.replace(/[^0-9.\-]/g,'');
+    var n=parseFloat(t);return isFinite(n)?n:0;}
+  function dat(v){
+    if(v==null||v==='')return '';
+    if(typeof v==='number'&&v>20000&&v<60000){
+      var d=new Date(Math.round((v-25569)*86400000));
+      var p=function(x){return (x<10?'0':'')+x;};
+      return p(d.getUTCDate())+'.'+p(d.getUTCMonth()+1)+'.'+d.getUTCFullYear();}
+    var s=String(v).trim();
+    var m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if(m)return m[3]+'.'+m[2]+'.'+m[1];
+    return s;}
+  /* ustun nomlari — o'zbekcha, ruscha va qisqartmalar */
+  var MAP=[
+    ['shartnoma',['shartnoma','shartnomaraqami','shartnomano','dogovor','договор','номердоговора','номер','no','№']],
+    ['sana',      ['sana','date','дата','sanasi']],
+    ['xaridor',   ['xaridor','mijoz','buyurtmachi','покупатель','заказчик','клиент']],
+    ['tovar',     ['tovar','mahsulot','nomi','товар','наименование','продукция']],
+    ['miqdor',    ['miqdor','soni','hajm','количество','колво','обьем','объем']],
+    ['summa',     ['summa','sum','narx','сумма','стоимость','цена']],
+    ['holat',     ['holat','status','статус','holati']],
+    ['taminotchi',['taminotchi','yetkazib','поставщик','firma','korxona']],
+    ['xarajat',   ['xarajat','tannarx','xarid','расход','себестоимость','затрата']],
+    ['ichki',     ['ichki','внутренний']],
+    ['xodim',     ['xodim','menejer','сотрудник','менеджер']]
+  ];
+  function topMap(row){
+    var m={},used={};
+    for(var c=0;c<row.length;c++){
+      var h=nrm(row[c]);if(!h)continue;
+      for(var i=0;i<MAP.length;i++){
+        var key=MAP[i][0];if(used[key])continue;
+        var al=MAP[i][1];
+        for(var j=0;j<al.length;j++){
+          if(h===al[j]||h.indexOf(al[j])===0){m[key]=c;used[key]=1;break;}
+        }
+        if(used[key])break;
+      }
+    }
+    return m;}
+  window._bxImp=function(){
+    if(typeof XLSX==='undefined'){alert('Excel kutubxonasi yuklanmagan — internetni tekshiring.');return;}
+    if(!window.ENTRY){alert('Avval Kiritish bo‘limida oyni tanlang.');return;}
+    var i=document.getElementById('bxImpFile');
+    if(!i){i=document.createElement('input');i.type='file';i.id='bxImpFile';
+      i.accept='.xlsx,.xls,.csv';i.style.display='none';
+      i.onchange=function(){var f=this.files&&this.files[0];this.value='';if(f)_bxRead(f);};
+      document.body.appendChild(i);}
+    i.click();};
+  function _bxRead(file){
+    var fr=new FileReader();
+    fr.onload=function(e){
+      var rows;
+      try{
+        var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+        var sh=wb.Sheets[wb.SheetNames[0]];
+        rows=XLSX.utils.sheet_to_json(sh,{header:1,defval:'',raw:true});
+      }catch(err){alert('Faylni o‘qib bo‘lmadi: '+(err&&err.message||err));return;}
+      if(!rows||!rows.length){alert('Fayl bo‘sh.');return;}
+      /* sarlavha qatorini topamiz */
+      var hi=-1,map=null;
+      for(var r=0;r<Math.min(rows.length,15);r++){
+        var m=topMap(rows[r]||[]);
+        var n=0;for(var k in m)n++;
+        if(n>=2&&(m.summa!=null||m.shartnoma!=null)){hi=r;map=m;break;}
+      }
+      if(hi<0){alert('Sarlavha qatori topilmadi.\n\nExcelda ustun nomlari bo‘lishi kerak, masalan:\nShartnoma · Sana · Xaridor · Tovar · Miqdor · Summa');return;}
+      var bor={};
+      ((ENTRY.birja&&ENTRY.birja.contracts)||[]).forEach(function(c){
+        var k=String(c.shartnoma||'').trim();if(k)bor[k]=1;});
+      var yangi=[],takror=0,bosh=0;
+      for(var r2=hi+1;r2<rows.length;r2++){
+        var row=rows[r2]||[];
+        var g=function(key){return map[key]!=null?row[map[key]]:'';};
+        var sh2=String(g('shartnoma')||'').trim();
+        var sm=num(g('summa'));
+        if(!sh2&&!sm){bosh++;continue;}
+        if(sh2&&bor[sh2]){takror++;continue;}
+        if(sh2)bor[sh2]=1;
+        var hol=String(g('holat')||'').trim();
+        if(!/tushdi|kutilmoqda|bekor/i.test(hol))hol='Tushdi';
+        else hol=hol.charAt(0).toUpperCase()+hol.slice(1).toLowerCase();
+        yangi.push({shartnoma:sh2,sana:dat(g('sana')),xaridor:String(g('xaridor')||'').trim(),
+          tovar:String(g('tovar')||'').trim(),miqdor:String(g('miqdor')||'').trim(),
+          summa:Math.round(sm),holat:hol,oy:'',taminotchi:String(g('taminotchi')||'').trim(),
+          xarajat:Math.round(num(g('xarajat'))),ichki:Math.round(num(g('ichki'))),
+          payme1:0,payme2:0,soliqr:0,xodim:String(g('xodim')||'').trim(),ulush:0});
+      }
+      if(!yangi.length){alert('Yangi shartnoma topilmadi.'+(takror?('\n\n'+takror+' ta shartnoma allaqachon bor — tashlab ketildi.'):''));return;}
+      var jami=0;yangi.forEach(function(c){jami+=c.summa;});
+      var tan=0;yangi.forEach(function(c){tan+=c.xarajat;});
+      var pre=yangi.slice(0,5).map(function(c){
+        return '  • '+(c.sana||'—')+'  '+(c.shartnoma||'—')+'  '+(c.xaridor||'—').slice(0,22)+'  '+
+          Math.round(c.summa).toLocaleString('ru-RU');}).join('\n');
+      if(!confirm('📥 '+yangi.length+' ta shartnoma qo‘shiladi\n'+
+        'Jami summa: '+Math.round(jami).toLocaleString('ru-RU')+
+        (tan?('\nTannarx: '+Math.round(tan).toLocaleString('ru-RU')):'')+
+        (takror?('\n'+takror+' ta takror — tashlab ketiladi'):'')+
+        '\n\nBirinchi qatorlar:\n'+pre+(yangi.length>5?'\n  …':'')+
+        '\n\nQo‘shilsinmi?'))return;
+      if(!ENTRY.birja)ENTRY.birja={hr:0,contracts:[]};
+      if(!ENTRY.birja.contracts)ENTRY.birja.contracts=[];
+      yangi.forEach(function(c){ENTRY.birja.contracts.push(c);});
+      try{renderEntry();}catch(e2){}
+      try{autoSaveEntrySilent();}catch(e2){}
+      alert('✅ '+yangi.length+' ta shartnoma qo‘shildi.'+(takror?('\n'+takror+' ta takror tashlab ketildi.'):'')+
+        '\n\nTekshirib chiqing, keyin pastdagi 💾 Hisoblab saqlash ni bosing.');
+    };
+    fr.onerror=function(){alert('Faylni o‘qib bo‘lmadi.');};
+    fr.readAsArrayBuffer(file);
+  }
+})();
+</script>
 </body>
 </html>
