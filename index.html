@@ -12741,6 +12741,7 @@ var _busy=false;
 function autoOne(){
   if(_busy||!autoOn())return;
   if(!window.ENTRY)return;
+  try{ if(typeof window._stStale==='function'&&window._stStale())return; }catch(e){}
   var c; try{c=entryYM();}catch(e){return;}
   var ord0=Number(c.y)*12+(Number(c.m)-1);
   var ms=months(DB).filter(function(x){return x.ord<ord0;});
@@ -13429,6 +13430,77 @@ function addBtn(){
   }catch(e){}
 }
 setInterval(addBtn,1500); setTimeout(addBtn,1500);
+})();
+</script>
+
+<script>
+/* ===== Kiritish buferi eskirganini aniqlash (bulutdagi nusxa yangilangan) ===== */
+(function(){
+if(window._stW)return; window._stW=1;
+function filled(rows,keys){
+  var n=0;
+  (rows||[]).forEach(function(r){
+    if(!r)return;
+    for(var i=0;i<keys.length;i++){
+      var v=r[keys[i]];
+      if(typeof v==='string'){ if(v.trim())return void n++; }
+      else if(Number(v)) return void n++;
+    }
+  });
+  return n;
+}
+function counts(E){
+  if(!E)return null;
+  return {
+    xr:filled(E.xarid&&E.xarid.rows,['tam','tovar','summa','naqd','plastik','ytt','berilgan_tam','tol_usd']),
+    xa:filled(E.xarajat&&E.xarajat.rows,['nomi','naqd','payme','payme2','ichki']),
+    bj:filled(E.birja&&E.birja.contracts,['shartnoma','xaridor','summa']),
+    sp:filled(E.suppliers,['nom','oldingi','kelgan','tolandi'])
+  };
+}
+window._stStale=function(){
+  try{
+    var c=entryYM(), oi=Number(c.m)-1;
+    var d=DB&&DB[c.y]&&DB[c.y][oi];
+    if(!d||!d._raw||!window.ENTRY)return null;
+    var a=counts(ENTRY), b=counts(d._raw);
+    if(!a||!b)return null;
+    var miss=[];
+    if(b.xr>a.xr)miss.push((b.xr-a.xr)+' ta xarid qatori');
+    if(b.xa>a.xa)miss.push((b.xa-a.xa)+' ta xarajat qatori');
+    if(b.bj>a.bj)miss.push((b.bj-a.bj)+' ta birja shartnomasi');
+    if(b.sp>a.sp)miss.push((b.sp-a.sp)+' ta ta’minotchi');
+    return miss.length?miss:null;
+  }catch(e){return null;}
+};
+window._stReload=function(){
+  if(!confirm('Bu oy bulutdagi nusxadan qaytadan yuklanadi.\nEkranda saqlanmagan o‘zgarish bo‘lsa, yo‘qoladi.\n\nDavom etamizmi?'))return;
+  try{loadEntry();}catch(e){}
+  try{renderEntry();}catch(e){}
+  setTimeout(check,300);
+};
+function check(){
+  try{
+    var miss=window._stStale();
+    var old=document.getElementById('stWarn'); if(old&&old.parentNode)old.parentNode.removeChild(old);
+    if(!miss)return;
+    var anc=document.getElementById('kirAuto');
+    var host=anc?anc.parentNode:null;
+    if(!host){ var k=document.querySelector('select#kirMn'); host=k?k.parentNode:null; }
+    if(!host)return;
+    var d=document.createElement('div'); d.id='stWarn';
+    d.style.cssText='margin:8px 0;padding:10px 12px;background:#FFE9E9;border:1px solid #f0b8b8;border-radius:8px;font-size:12px;color:#a32d2d;line-height:1.5';
+    d.innerHTML='⚠️ <b>Ekrandagi ma’lumot eskirgan.</b> Bulutdagi nusxada bu oy uchun ko‘proq yozuv bor: '+miss.join(' · ')+
+      '. Hozir biror narsa yozsangiz, ular <b>o‘chib ketishi</b> mumkin.'+
+      '<div style="margin-top:7px"><button type="button" onclick="_stReload()" style="background:#C00000;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:11.5px;cursor:pointer;font-weight:600;font-family:inherit">🔄 Oyni qaytadan yuklash</button></div>';
+    host.insertBefore(d,host.firstChild);
+  }catch(e){}
+}
+window._stCheck=check;
+var _re=window.renderEntry;
+if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(check,20);return r;};}
+setInterval(check,4000);
+setTimeout(check,1800);
 })();
 </script>
 </body>
