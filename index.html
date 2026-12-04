@@ -13315,6 +13315,7 @@ window._mgPrev=function(){
   var A=(document.getElementById('mgA')||{}).value, B=(document.getElementById('mgB')||{}).value;
   var box=document.getElementById('mgOut'); if(!box)return;
   if(!A||!B||A===B){box.innerHTML='<div style="color:#a32d2d;font-size:11.5px">Ikki xil ta’minotchi tanlang.</div>';return;}
+  if((String(A).indexOf('$')>=0)!==(String(B).indexOf('$')>=0)){box.innerHTML='<div style="padding:8px 11px;background:#FFE9E9;border:1px solid #f0b8b8;border-radius:7px;color:#a32d2d;font-size:11.5px">\u26d4 Valyutalari har xil \u2014 biri dollarda, biri so\u2018mda. Bularni qo\u2018shib bo\u2018lmaydi.<br>Dollar qoldig\u2018ini avval \u201c\ud83d\udcb1 Dollar qarzini so\u2018mga o\u2018tkazish\u201d bilan so\u2018mga aylantiring.</div>';return;}
   var pl=plan(A,B);
   if(!pl.length){box.innerHTML='<div style="color:#8a6d1f;font-size:11.5px">“'+A+'” hech bir oyda uchramadi.</div>';return;}
   var h='<table style="border-collapse:collapse;font-size:11.5px;margin-top:6px"><thead><tr style="background:#1F4E79;color:#fff">'+
