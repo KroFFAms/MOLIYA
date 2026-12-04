@@ -12293,9 +12293,11 @@ function scan(E,y,m){
   if(!y||!m){y=E.year;m=E.month;}
   if(!y||!m)return out;
   E.birja.contracts.forEach(function(c,i){
-    if(!c._koch)return;
+    var sn=String(c.shartnoma||'').trim();
+    /* ↳ belgisi bo'lmasa ham tekshiramiz: shartnoma № oldingi oyda yopilgan bo'lsa, bu oyda turmasligi kerak */
+    if(!c._koch && !sn) return;
     var o=origin(c,y,m);
-    if(!o.found){out.push({i:i,c:c,sh:'',koch:String(c._koch),gone:1});return;}
+    if(!o.found){ if(c._koch) out.push({i:i,c:c,sh:'',koch:String(c._koch),gone:1}); return; }
     if(!isKut(o.h)) out.push({i:i,c:c,sh:o.h||'?',koch:o.ym});
   });
   return out;
