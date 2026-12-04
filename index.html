@@ -12734,6 +12734,89 @@ window._chApply=function(){
   if(h)h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#E8F5E9;border:1px solid #b9ddbd;border-radius:8px;font-size:12px;color:#2e6b33">✅ '+t.length+' ta oy yangilandi va bulutga yuborildi.</div>';
   alert('✅ '+t.length+' ta oy zanjir bo‘yicha yangilandi va saqlandi.');
 };
+/* ============ AVTOMATIK BOG'LASH (ochiq oy uchun) ============ */
+function autoOn(){ try{return localStorage.getItem('moliya_autochain')!=='0';}catch(e){return true;} }
+window._chAuto=function(v){ try{localStorage.setItem('moliya_autochain',v?'1':'0');}catch(e){} if(v)setTimeout(autoOne,100); };
+var _busy=false;
+function autoOne(){
+  if(_busy||!autoOn())return;
+  if(!window.ENTRY)return;
+  var c; try{c=entryYM();}catch(e){return;}
+  var ord0=Number(c.y)*12+(Number(c.m)-1);
+  var ms=months(DB).filter(function(x){return x.ord<ord0;});
+  if(!ms.length)return;
+  var pv=ms[ms.length-1];
+  var praw=DB[pv.y][pv.oi]._raw; if(!praw)return;
+  var E=window.ENTRY, log=[], i;
+  _busy=true;
+  try{
+    /* 1) birja: oldingi oylarda yopilganini olib tashlash */
+    if(CHOPT.bjDel&&E.birja&&E.birja.contracts){
+      var all=months(DB).filter(function(x){return x.ord<ord0;});
+      var cc=E.birja.contracts, nd=0;
+      for(i=cc.length-1;i>=0;i--){
+        var cx=cc[i], sn=String(cx.shartnoma||'').trim();
+        if(!cx._koch&&!sn)continue;
+        var og=bjOrigin(DB,all.concat([{y:c.y,oi:Number(c.m)-1}]),all.length,cx);
+        if(!og||isKut(og.holat))continue;
+        cc.splice(i,1); nd++;
+      }
+      if(nd)log.push(nd+' ta yopilgan shartnoma olib tashlandi');
+    }
+    /* 2) birja: ko'chmay qolganini qo'shish */
+    if(CHOPT.bjAdd&&praw.birja&&praw.birja.contracts){
+      if(!E.birja)E.birja={hr:0,contracts:[]};
+      if(!E.birja.contracts)E.birja.contracts=[];
+      var cc2=E.birja.contracts, have={}, na=0;
+      cc2.forEach(function(x){var q=String(x.shartnoma||'').trim();if(q)have[q]=1;have[bck(x)]=1;});
+      praw.birja.contracts.forEach(function(sx){
+        if(!isKut(sx.holat))return;
+        var q=String(sx.shartnoma||'').trim();
+        if((q&&have[q])||have[bck(sx)])return;
+        var cp=JSON.parse(JSON.stringify(sx)); cp.oy=''; cp._koch=(pv.oi+1)+'.'+pv.y;
+        cc2.push(cp); if(q)have[q]=1; have[bck(cp)]=1; na++;
+      });
+      if(na)log.push(na+' ta kutilayotgan shartnoma ko‘chirildi');
+    }
+    /* 3) ta'minotchi "Oldingi qarz" */
+    if(CHOPT.sup&&praw.suppliers){
+      var prevAst={};
+      praw.suppliers.forEach(function(sx){var nm=(sx.nom||'').trim();if(!nm)return;
+        var v=0;try{v=N(_supAst(praw,sx));}catch(e){v=N(sx.astatka);} prevAst[nm]=v;});
+      if(!E.suppliers)E.suppliers=[];
+      var ns=0;
+      E.suppliers.forEach(function(t){
+        var nm=(t.nom||'').trim(); if(!nm)return;
+        var neu=(prevAst[nm]!=null)?prevAst[nm]:(t._koch?0:null);
+        if(neu==null)return;
+        if(Math.abs(neu-N(t.oldingi))<1)return;
+        t.oldingi=neu; ns++;
+      });
+      if(ns)log.push(ns+' ta ta’minotchi “Oldingi qarz” i to‘g‘rilandi');
+    }
+    /* 4) oldingi kurs */
+    if(CHOPT.kurs){
+      var pk=N(praw.kurs_usd);
+      if(pk&&Math.abs(pk-N(E.oldingi_kurs))>=1){E.oldingi_kurs=pk;log.push('oldingi kurs '+pk);}
+    }
+  }catch(e){}
+  _busy=false;
+  if(!log.length)return;
+  try{renderEntry();}catch(e){}
+  try{autoSaveEntrySilent();}catch(e){}
+  try{
+    var h=document.getElementById('chAutoNote');
+    if(!h){
+      var anc=document.querySelector('button[onclick="supCarryBtn()"]')||document.querySelector('button[onclick="birjaCarryBtn()"]');
+      if(anc&&anc.parentNode){h=document.createElement('div');h.id='chAutoNote';anc.parentNode.insertBefore(h,anc);}
+    }
+    if(h){
+      h.style.cssText='margin:8px 0;padding:8px 11px;background:#EAF7EC;border:1px solid #b9ddbd;border-radius:7px;font-size:11.5px;color:#2e6b33';
+      h.innerHTML='🔄 <b>Oldingi oydan avtomatik bog‘landi:</b> '+log.join(' · ')+'.';
+    }
+  }catch(e){}
+}
+window._chAutoRun=autoOne;
 function addBtn(){
   try{
     var anc=document.querySelector('button[onclick="supCarryBtn()"]');
@@ -12743,11 +12826,18 @@ function addBtn(){
     b.style.cssText='margin:2px 0 8px 8px;background:#fff;border:1px solid #b9d3ec;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;color:#1F4E79;font-weight:600;font-family:inherit';
     b.innerHTML='🔄 Oylarni bog‘lash (zanjirni yangilash)';
     anc.parentNode.insertBefore(b,anc.nextSibling);
+    if(!document.getElementById('chAutoLbl')){
+      var l=document.createElement('label'); l.id='chAutoLbl';
+      l.style.cssText='margin-left:10px;font-size:11.5px;color:#555;cursor:pointer;white-space:nowrap';
+      l.innerHTML='<input type="checkbox" '+(autoOn()?'checked':'')+' onchange="_chAuto(this.checked)" style="cursor:pointer"> avtomatik bog‘lansin';
+      b.parentNode.insertBefore(l,b.nextSibling);
+    }
   }catch(e){}
 }
 var _re=window.renderEntry;
-if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(addBtn,0);return r;};}
+if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(addBtn,0);setTimeout(autoOne,60);return r;};}
 setTimeout(addBtn,1300);
+setTimeout(autoOne,1700);
 })();
 </script>
 
