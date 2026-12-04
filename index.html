@@ -13001,9 +13001,11 @@ window._usdHist=function(){
   });
   var h=document.getElementById('uhRep');
   if(!h){
-    var anc=document.querySelector('button[onclick="supCarryBtn()"]');
+    var t3v=document.getElementById('t3');
+    var onT3=t3v&&t3v.offsetParent!==null;
+    var anc=(onT3?document.getElementById('uhBtn2'):null)||document.querySelector('button[onclick="supCarryBtn()"]')||document.getElementById('uhBtn2');
     h=document.createElement('div'); h.id='uhRep';
-    if(anc&&anc.parentNode)anc.parentNode.insertBefore(h,anc);
+    if(anc&&anc.parentNode)anc.parentNode.insertBefore(h,anc.nextSibling);
     else{h.style.cssText='position:fixed;left:3%;right:3%;top:8%;max-height:80%;overflow:auto;z-index:99999;background:#fff;box-shadow:0 8px 32px rgba(0,0,0,.3);border-radius:10px;padding:6px';document.body.appendChild(h);}
   }
   if(!names.length){h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#EAF3FB;border:1px solid #b9d3ec;border-radius:8px;font-size:12px;color:#1F4E79">Dollarli ($) ta’minotchi topilmadi.</div>';return;}
@@ -13040,19 +13042,28 @@ window._usdHist=function(){
   h.innerHTML=html;
   try{h.scrollIntoView({block:'center'});}catch(e){}
 };
+function mkBtn(id){
+  var b=document.createElement('button');
+  b.id=id;b.type='button';b.setAttribute('onclick','_usdHist()');
+  b.style.cssText='margin:2px 0 8px 8px;background:#fff;border:1px solid #d9c38a;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;color:#7d4b1f;font-weight:600;font-family:inherit';
+  b.innerHTML='\ud83d\udcb5 Dollarli ta\u2019minotchilar tarixi';
+  return b;
+}
 function addBtn(){
   try{
     var anc=document.querySelector('button[onclick="supCarryBtn()"]');
-    if(!anc||document.getElementById('uhBtn'))return;
-    var b=document.createElement('button');
-    b.id='uhBtn';b.type='button';b.setAttribute('onclick','_usdHist()');
-    b.style.cssText='margin:2px 0 8px 8px;background:#fff;border:1px solid #d9c38a;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;color:#7d4b1f;font-weight:600;font-family:inherit';
-    b.innerHTML='💵 Dollarli ta’minotchilar tarixi';
-    anc.parentNode.insertBefore(b,anc.nextSibling);
+    if(anc&&!document.getElementById('uhBtn'))anc.parentNode.insertBefore(mkBtn('uhBtn'),anc.nextSibling);
+    var t3=document.getElementById('t3');
+    if(t3&&t3.firstChild&&!document.getElementById('uhBtn2')){
+      var w=document.createElement('div'); w.style.cssText='margin:0 0 8px';
+      w.appendChild(mkBtn('uhBtn2'));
+      t3.insertBefore(w,t3.firstChild);
+    }
   }catch(e){}
 }
 var _re=window.renderEntry;
 if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(addBtn,0);return r;};}
+setInterval(addBtn,1500);
 setTimeout(addBtn,1500);
 })();
 </script>
@@ -13151,6 +13162,112 @@ function addBtn(){
 var _re=window.renderEntry;
 if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(function(){var o=document.getElementById('sdBtn');if(o&&o.parentNode)o.parentNode.removeChild(o);addBtn();},0);return r;};}
 setTimeout(addBtn,1600);
+})();
+</script>
+
+<script>
+/* ===== Har qanday hisobot sahifasini Excelga yuklash ===== */
+(function(){
+if(window._pxW)return; window._pxW=1;
+function visPage(){
+  var ps=document.querySelectorAll('.page');
+  for(var i=0;i<ps.length;i++){ if(ps[i].offsetParent!==null) return ps[i]; }
+  return null;
+}
+function strip(t){ return String(t||'').replace(/[\uD800-\uDFFF]./g,'').replace(/[^\w\u0400-\u04FFa-zA-Z0-9 ’'‘-]/g,' ').replace(/\s+/g,' ').trim(); }
+function pageName(pg){
+  try{
+    var id=pg&&pg.id;
+    if(id){
+      var els=document.querySelectorAll('[onclick]');
+      for(var i=0;i<els.length;i++){
+        var oc=els[i].getAttribute('onclick')||'';
+        if(oc.indexOf("'"+id+"'")>=0||oc.indexOf('"'+id+'"')>=0){
+          var t=strip((els[i].innerText||'').split('\n')[0]);
+          if(t)return t;
+        }
+      }
+    }
+  }catch(e){}
+  return (pg&&pg.id)||'hisobot';
+}
+function cellText(td){
+  var el=td.querySelector('input,select,textarea');
+  if(el){
+    if(el.tagName==='SELECT')return el.options[el.selectedIndex]?el.options[el.selectedIndex].text:'';
+    return el.value||'';
+  }
+  return (td.innerText||td.textContent||'').replace(/\s+/g,' ').trim();
+}
+function num(t){
+  if(t==null)return '';
+  var x=String(t).replace(/ /g,' ').trim();
+  if(!/^-?[\d  ]+(,\d+)?$/.test(x))return t;
+  var n=parseFloat(x.replace(/[\s ]/g,'').replace(',','.'));
+  return isFinite(n)?n:t;
+}
+function tblAoa(t){
+  var out=[], rs=t.rows, i, j;
+  for(i=0;i<rs.length;i++){
+    var tr=rs[i];
+    if(tr.offsetParent===null&&tr.style.display==='none')continue;
+    var row=[];
+    for(j=0;j<tr.cells.length;j++){
+      var v=cellText(tr.cells[j]);
+      row.push(tr.cells[j].tagName==='TH'?v:num(v));
+    }
+    if(row.join('').trim()!=='')out.push(row);
+  }
+  return out;
+}
+function headFor(t){
+  var el=t, g=0;
+  while(el&&g<6){
+    var pr=el.previousElementSibling;
+    while(pr){
+      var txt=(pr.innerText||'').trim().split('\n')[0];
+      if(txt&&txt.length>2&&txt.length<60)return txt;
+      pr=pr.previousElementSibling;
+    }
+    el=el.parentNode; g++;
+  }
+  return '';
+}
+function clean(n,used){
+  var x=strip(n).slice(0,28)||'List';
+  var b=x,k=2; while(used[x]){x=(b+' '+k).slice(0,31);k++;}
+  used[x]=1; return x;
+}
+window._pgXls=function(){
+  if(typeof XLSX==='undefined'){alert('Excel kutubxonasi hali yuklanmadi. Bir necha soniyadan keyin qayta urinib ko‘ring.');return;}
+  var pg=visPage();
+  if(!pg){alert('Ochiq sahifa topilmadi.');return;}
+  var ts=pg.querySelectorAll('table');
+  if(!ts.length){alert('Bu sahifada jadval yo‘q.');return;}
+  var wb=XLSX.utils.book_new(), used={}, n=0;
+  for(var i=0;i<ts.length;i++){
+    if(ts[i].offsetParent===null)continue;
+    var aoa=tblAoa(ts[i]);
+    if(aoa.length<2)continue;
+    var h=headFor(ts[i])||('Jadval '+(i+1));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),clean(h,used));
+    n++;
+  }
+  if(!n){alert('Yuklash uchun to‘ldirilgan jadval topilmadi.');return;}
+  var d=new Date(), p2=function(x){return (x<10?'0':'')+x;};
+  var fn=(pageName(pg)+'_'+d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'.xlsx').replace(/\s+/g,'_');
+  XLSX.writeFile(wb,fn);
+};
+function addBtn(){
+  if(document.getElementById('pgXlsBtn'))return;
+  var b=document.createElement('button');
+  b.id='pgXlsBtn'; b.type='button'; b.setAttribute('onclick','_pgXls()');
+  b.title='Shu sahifadagi jadvallarni Excelga yuklash';
+  b.style.cssText='position:fixed;right:18px;bottom:78px;z-index:9998;background:#1D6F42;color:#fff;border:none;border-radius:22px;padding:10px 16px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.25);font-family:inherit';
+  b.innerHTML='⬇ Excel';
+  document.body.appendChild(b);
+}
+setTimeout(addBtn,1200);
 })();
 </script>
 </body>
