@@ -12966,5 +12966,192 @@ if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,a
 setTimeout(bar,1400);
 })();
 </script>
+
+<script>
+/* ===== Dollarli ta'minotchilar — oylar kesimida tarix ===== */
+(function(){
+if(window._uhW)return; window._uhW=1;
+function N(v){return Number(v)||0;}
+function f2(n){ if(!n)return ''; var neg=n<0,a=Math.abs(n),i=Math.floor(a),fr=Math.round((a-i)*100);
+  var g=String(i).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  return (neg?'-':'')+g+(fr?(','+(fr<10?'0'+fr:fr)):''); }
+function oyNm(oi){try{return _OYNM[oi];}catch(e){return String(oi+1);}}
+function isUsd(nm){return String(nm||'').indexOf('$')>=0;}
+function months(){
+  var a=[];
+  try{Object.keys(DB).forEach(function(y){ if(!/^\d{4}$/.test(y))return;
+    Object.keys(DB[y]).forEach(function(k){ if(!/^\d+$/.test(k))return;
+      if(DB[y][k]&&DB[y][k]._raw)a.push({y:y,oi:Number(k),ord:Number(y)*12+Number(k)});});});}catch(e){}
+  a.sort(function(p,q){return p.ord-q.ord;});return a;
+}
+window._usdHist=function(){
+  var ms=months(), names=[], seen={}, data={};
+  ms.forEach(function(mo){
+    var raw=DB[mo.y][mo.oi]._raw;
+    var g=false; try{g=_xrGate(raw.year,raw.month);}catch(e){}
+    var ag={}; try{ag=_xrSupAgg(raw.xarid&&raw.xarid.rows,g)||{};}catch(e){}
+    (raw.suppliers||[]).forEach(function(sx){
+      var nm=(sx.nom||'').trim(); if(!nm||!isUsd(nm))return;
+      if(!seen[nm]){seen[nm]=1;names.push(nm);}
+      var a=ag[nm]||{kelgan:0,tolandi:0};
+      var m={k:0,t:0}; try{m=_supManEff(sx,a,g);}catch(e){}
+      var ast=0; try{ast=_supAst(raw,sx);}catch(e){ast=N(sx.astatka);}
+      data[nm+'|'+mo.y+'_'+mo.oi]={o:N(sx.oldingi),uq:N(sx.ular_q),k:(m.k+a.kelgan),t:(m.t+a.tolandi),a:ast};
+    });
+  });
+  var h=document.getElementById('uhRep');
+  if(!h){
+    var anc=document.querySelector('button[onclick="supCarryBtn()"]');
+    h=document.createElement('div'); h.id='uhRep';
+    if(anc&&anc.parentNode)anc.parentNode.insertBefore(h,anc);
+    else{h.style.cssText='position:fixed;left:3%;right:3%;top:8%;max-height:80%;overflow:auto;z-index:99999;background:#fff;box-shadow:0 8px 32px rgba(0,0,0,.3);border-radius:10px;padding:6px';document.body.appendChild(h);}
+  }
+  if(!names.length){h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#EAF3FB;border:1px solid #b9d3ec;border-radius:8px;font-size:12px;color:#1F4E79">Dollarli ($) ta’minotchi topilmadi.</div>';return;}
+  var html='<div style="margin:8px 0;padding:11px 13px;background:#fff;border:1px solid #b9d3ec;border-radius:9px;font-size:12px">'+
+    '<div style="font-weight:700;color:#1F4E79;margin-bottom:4px">💵 Dollarli ta’minotchilar — oylar kesimida ('+names.length+' ta)'+
+    ' <button type="button" onclick="var e=document.getElementById(\'uhRep\');if(e)e.innerHTML=\'\'" style="float:right;background:#fff;border:1px solid #ddd;border-radius:5px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit">✕</button></div>'+
+    '<div style="font-size:11px;color:#888;margin-bottom:8px">Har qator: oldingi − ularning qarzi + kelgan − to’langan = qoldiq. Hammasi dollarda.</div>'+
+    '<div style="max-height:420px;overflow:auto;border:1px solid #eee;border-radius:6px">'+
+    '<table style="border-collapse:collapse;font-size:11.5px;width:100%"><thead><tr style="background:#1F4E79;color:#fff">'+
+    '<th style="padding:4px 8px;text-align:left;position:sticky;left:0;background:#1F4E79">Ta’minotchi</th>'+
+    '<th style="padding:4px 8px;text-align:left">Oy</th><th style="padding:4px 7px;text-align:right">Oldingi</th>'+
+    '<th style="padding:4px 7px;text-align:right">Kelgan</th><th style="padding:4px 7px;text-align:right">To’landi</th>'+
+    '<th style="padding:4px 7px;text-align:right">Qoldiq</th></tr></thead><tbody>';
+  names.forEach(function(nm){
+    var last=0, first=true, any=false, rowsH='';
+    ms.forEach(function(mo){
+      var d=data[nm+'|'+mo.y+'_'+mo.oi]; if(!d)return;
+      if(!d.o&&!d.k&&!d.t&&!d.a&&!d.uq)return;
+      any=true; last=d.a;
+      rowsH+='<tr>'+(first?('<td rowspan="0" style="padding:4px 8px;font-weight:600;color:#7d4b1f;position:sticky;left:0;background:#fff;white-space:nowrap">'+nm+'</td>'):'')+
+        '<td style="padding:3px 8px;border-top:1px solid #f1f1f1;white-space:nowrap">'+oyNm(mo.oi)+' '+mo.y+'</td>'+
+        '<td style="padding:3px 7px;border-top:1px solid #f1f1f1;text-align:right;color:#888">'+f2(d.o)+'</td>'+
+        '<td style="padding:3px 7px;border-top:1px solid #f1f1f1;text-align:right">'+f2(d.k)+'</td>'+
+        '<td style="padding:3px 7px;border-top:1px solid #f1f1f1;text-align:right;color:#375623">'+f2(d.t)+'</td>'+
+        '<td style="padding:3px 7px;border-top:1px solid #f1f1f1;text-align:right;font-weight:600;color:'+(d.a<0?'#a32d2d':'#1F4E79')+'">'+f2(d.a)+'</td></tr>';
+      first=false;
+    });
+    if(!any)return;
+    html+='<tr style="background:#FDF6EC"><td colspan="6" style="padding:5px 8px;font-weight:700;color:#7d4b1f">'+nm+
+      ' <span style="float:right;color:'+(last<0?'#a32d2d':'#1F4E79')+'">oxirgi qoldiq: '+(f2(last)||'0')+' $</span></td></tr>'+
+      rowsH.replace(/<td rowspan="0"[^>]*>[\s\S]*?<\/td>/,'');
+  });
+  html+='</tbody></table></div></div>';
+  h.innerHTML=html;
+  try{h.scrollIntoView({block:'center'});}catch(e){}
+};
+function addBtn(){
+  try{
+    var anc=document.querySelector('button[onclick="supCarryBtn()"]');
+    if(!anc||document.getElementById('uhBtn'))return;
+    var b=document.createElement('button');
+    b.id='uhBtn';b.type='button';b.setAttribute('onclick','_usdHist()');
+    b.style.cssText='margin:2px 0 8px 8px;background:#fff;border:1px solid #d9c38a;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;color:#7d4b1f;font-weight:600;font-family:inherit';
+    b.innerHTML='💵 Dollarli ta’minotchilar tarixi';
+    anc.parentNode.insertBefore(b,anc.nextSibling);
+  }catch(e){}
+}
+var _re=window.renderEntry;
+if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(addBtn,0);return r;};}
+setTimeout(addBtn,1500);
+})();
+</script>
+
+<script>
+/* ===== Shubhali dollar qatorlari: $ ta'minotchiga so'm summasi yozilgan ===== */
+(function(){
+if(window._sdW)return; window._sdW=1;
+var LIM=5000; /* bundan katta "dollar" summasi shubhali */
+function N(v){return Number(v)||0;}
+function fmtS(n){try{return fmt(Math.round(n));}catch(e){return String(n);}}
+function base(nm){
+  return String(nm||'').replace(/\s*\((so‘m|so’m|so'm|som|\$)\)\s*/gi,'').replace(/[‘’']/g,"'").trim().toLowerCase();
+}
+function somName(nm){
+  var b=base(nm), out=null;
+  ((window.ENTRY&&ENTRY.suppliers)||[]).forEach(function(s){
+    var n=(s.nom||'').trim(); if(!n||n.indexOf('$')>=0)return;
+    if(base(n)===b){ if(!out||(N(s.oldingi)||N(s.kelgan)||N(s.tolandi)))out=n; }
+  });
+  return out;
+}
+function usdSup(nm){ return String(nm||'').indexOf('$')>=0; }
+function scan(){
+  var out=[], E=window.ENTRY;
+  if(!E||!E.xarid||!E.xarid.rows)return out;
+  E.xarid.rows.forEach(function(r,i){
+    var nm=(r.tam||'').trim(); if(!nm||!usdSup(nm))return;
+    var k=0,t=0;
+    try{k=_xrSumma(r);}catch(e){k=N(r.summa);}
+    try{t=_xrPaidTam(r);}catch(e){t=N(r.tol_usd);}
+    var mx=Math.max(Math.abs(k),Math.abs(t),Math.abs(N(r.berilgan_tam)));
+    if(mx<=LIM)return;
+    out.push({i:i,r:r,nm:nm,k:k,t:t,mx:mx,som:somName(nm)});
+  });
+  return out;
+}
+window._sdMove=function(i){
+  var E=window.ENTRY; if(!E||!E.xarid||!E.xarid.rows[i])return;
+  var r=E.xarid.rows[i], nm=(r.tam||'').trim(), sm=somName(nm);
+  if(!sm){alert('“'+nm+'” uchun so‘mdagi juft qatori topilmadi.\nAvval Ta’minotchilar ro’yxatiga “'+String(nm).replace('($)','(so‘m)')+'” ni qo‘shing.');return;}
+  if(!confirm('Bu qator “'+nm+'” dan “'+sm+'” ga ko‘chiriladi va valyutasi so‘mga o‘zgaradi.\n\nSana: '+(r.sana||'?')+'\nTovar: '+(r.tovar||'?')+'\nSumma: '+fmtS(N(r.summa))+'\n\nDavom etamizmi?'))return;
+  r.tam=sm; r.val='';
+  try{renderEntry();}catch(e){}
+  try{autoSaveEntrySilent();}catch(e){}
+  setTimeout(window._sdShow,250);
+};
+window._sdShow=function(){
+  var bad=scan();
+  var h=document.getElementById('sdRep');
+  if(!h){
+    var anc=document.querySelector('button[onclick="supCarryBtn()"]');
+    h=document.createElement('div'); h.id='sdRep';
+    if(anc&&anc.parentNode)anc.parentNode.insertBefore(h,anc);
+    else{h.style.cssText='position:fixed;left:3%;right:3%;top:8%;max-height:80%;overflow:auto;z-index:99999;background:#fff;box-shadow:0 8px 32px rgba(0,0,0,.3);border-radius:10px;padding:6px';document.body.appendChild(h);}
+  }
+  if(!bad.length){
+    h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#E8F5E9;border:1px solid #b9ddbd;border-radius:8px;font-size:12px;color:#2e6b33">✅ Bu oyda “$” ta’minotchiga so‘m summasi yozilgan qator topilmadi.</div>';
+    return;
+  }
+  var tot=0, rowsH='';
+  bad.forEach(function(x){
+    tot+=x.mx;
+    rowsH+='<tr><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap">'+(x.r.sana||'—')+'</td>'+
+      '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap;color:#7d4b1f;font-weight:600">'+x.nm+'</td>'+
+      '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">'+String(x.r.tovar||'').slice(0,34)+'</td>'+
+      '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;white-space:nowrap">'+(x.k?fmtS(x.k):'')+'</td>'+
+      '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;white-space:nowrap;color:#375623">'+(x.t?fmtS(x.t):'')+'</td>'+
+      '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap">'+
+        (x.som?('<button type="button" onclick="_sdMove('+x.i+')" style="background:#1F7A3D;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;font-family:inherit">→ '+x.som+'</button>')
+              :'<span style="color:#a32d2d">so‘m qatori yo‘q</span>')+'</td></tr>';
+  });
+  h.innerHTML='<div style="margin:8px 0;padding:11px 13px;background:#fff;border:1px solid #f0b8b8;border-radius:9px;font-size:12px">'+
+    '<div style="font-weight:700;color:#a32d2d;margin-bottom:5px">⚠️ '+bad.length+' ta qatorda “$” ta’minotchiga so‘mga o‘xshash raqam yozilgan'+
+    ' <button type="button" onclick="var e=document.getElementById(\'sdRep\');if(e)e.innerHTML=\'\'" style="float:right;background:#fff;border:1px solid #ddd;border-radius:5px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit">✕</button></div>'+
+    '<div style="font-size:11px;color:#888;margin-bottom:8px">'+LIM.toLocaleString('ru-RU')+' $ dan katta summa shubhali deb belgilanadi. Tugmani bossangiz, o‘sha qator so‘mdagi juft ta’minotchiga ko‘chadi va valyutasi so‘mga o‘zgaradi. Summaga tegilmaydi.</div>'+
+    '<div style="max-height:340px;overflow:auto;border:1px solid #eee;border-radius:6px">'+
+    '<table style="border-collapse:collapse;font-size:11.5px;width:100%"><thead><tr style="background:#f5f7fa;position:sticky;top:0">'+
+    '<th style="padding:4px 7px;text-align:left">Sana</th><th style="padding:4px 7px;text-align:left">Ta’minotchi</th>'+
+    '<th style="padding:4px 7px;text-align:left">Tovar</th><th style="padding:4px 7px;text-align:right">Kelgan</th>'+
+    '<th style="padding:4px 7px;text-align:right">To’landi</th><th style="padding:4px 7px"></th></tr></thead><tbody>'+rowsH+'</tbody></table></div></div>';
+  try{h.scrollIntoView({block:'center'});}catch(e){}
+};
+function addBtn(){
+  try{
+    var anc=document.querySelector('button[onclick="supCarryBtn()"]');
+    if(!anc||document.getElementById('sdBtn'))return;
+    var n=scan().length;
+    var b=document.createElement('button');
+    b.id='sdBtn';b.type='button';b.setAttribute('onclick','_sdShow()');
+    b.style.cssText='margin:2px 0 8px 8px;background:'+(n?'#C00000':'#fff')+';color:'+(n?'#fff':'#a32d2d')+';border:1px solid #f0b8b8;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;font-weight:600;font-family:inherit';
+    b.innerHTML='⚠️ Aralashgan $ qatorlari'+(n?(' ('+n+')'):'');
+    anc.parentNode.insertBefore(b,anc.nextSibling);
+  }catch(e){}
+}
+var _re=window.renderEntry;
+if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(function(){var o=document.getElementById('sdBtn');if(o&&o.parentNode)o.parentNode.removeChild(o);addBtn();},0);return r;};}
+setTimeout(addBtn,1600);
+})();
+</script>
 </body>
 </html>
