@@ -1535,7 +1535,7 @@ function cloudPullAll(cb,jim){
         return true;
       });
       var majbur=false;
-      if(!jim && kam.length){
+      if(!jim && kam.length && !window._FORCEPULL){
         var msg='⚠️ DIQQAT: bulutdagi nusxada ba’zi oylar shu kompyuterdagidan KAMROQ to‘ldirilgan.\n\n';
         kam.forEach(function(d){ msg+='• '+(_OYNM[d.oi]||('oy '+(d.oi+1)))+' '+d.y+' — '+d.t+'\n'; });
         msg+='\nBu oylar bulutdan OLINMAYDI — shu kompyuterdagi to‘liqroq nusxa saqlab qolinadi.\n'+
@@ -1550,6 +1550,7 @@ function cloudPullAll(cb,jim){
         var y=row.y,oi=row.oi;if(y==null||oi==null)return;
         var cur=(DB[y]&&DB[y][oi]), nw=row.payload||{};
         /* 1) Yuborilmagan o'zgarish bor bo'lsa — hech qachon ustiga yozilmaydi */
+        if(!window._FORCEPULL){
         if(_DIRTY[_dkey(y,oi)]){ skip++; return; }
         /* 2) VAQT BIRINCHI: kim oxirgi o'zgartirgan bo'lsa, o'shaniki qoladi.
               Ilgari "ko'proq qator = to'g'riroq" edi — o'chirilgan qatorlar shu sababli qaytib kelardi. */
@@ -1561,6 +1562,7 @@ function cloudPullAll(cb,jim){
         }else{
           /* 3) Vaqt noma'lum yoki teng — eski qoida: to'liqroq nusxa qoladi (lekin bulutga qaytarilmaydi) */
           if(cur&&cur._raw&&_monthScore(cur)>_monthScore(nw)&&!majbur){ skip++; return; }
+        }
         }
         /* 4) Bir xil bo'lsa — yozishning hojati yo'q */
         try{ if(cur&&JSON.stringify(cur._raw)===JSON.stringify(nw._raw)&&_monthScore(cur)===_monthScore(nw)){ return; } }catch(e){}
@@ -12648,6 +12650,41 @@ function addBtn(){
 var _re=window.renderEntry;
 if(typeof _re==='function'){window.renderEntry=function(){var r=_re.apply(this,arguments);setTimeout(addBtn,0);return r;};}
 setTimeout(addBtn,1300);
+})();
+</script>
+
+<script>
+/* ===== Bulutdan MAJBURAN olish (bu qurilmadagi nusxani tashlab) ===== */
+(function(){
+if(window._fpW)return; window._fpW=1;
+window._FORCEPULL=false;
+window.cloudPullForce=function(){
+  if(!confirm('⚠️ MAJBURAN OLISH\n\nBulutdagi nusxa shu qurilmadagining O‘RNIGA yoziladi — bu yerda saqlanmagan ish bo‘lsa, u yo‘qoladi.\n\nOldin avtomatik zaxira olinadi (↩ Qaytarish bilan tiklash mumkin).\n\nDavom etamizmi?'))return;
+  if(!confirm('Yana bir marta: shu qurilmadagi ma’lumot bulutdagiga almashtiriladi.\n\nTasdiqlaysizmi?'))return;
+  window._FORCEPULL=true;
+  try{
+    cloudPullAll(function(ok){
+      window._FORCEPULL=false;
+      try{_DIRTY={};_dirtySave();_dirtyBadge();}catch(e){}
+      alert(ok?'✅ Bulutdagi nusxa olindi. Sahifa yangilanadi.':'⚠️ Olinmadi — internet yoki bulut bilan muammo.');
+      if(ok)setTimeout(function(){location.reload();},400);
+    },false);
+  }catch(e){window._FORCEPULL=false;alert('Xato: '+e.message);}
+};
+function addBtn(){
+  try{
+    if(document.getElementById('fpBtn'))return;
+    var anc=document.querySelector('button[onclick="cloudPullAll()"]');
+    if(!anc)return;
+    var b=document.createElement('button');
+    b.id='fpBtn';b.type='button';b.className='hdrKeep';b.setAttribute('onclick','cloudPullForce()');
+    b.title='Bu qurilmadagini tashlab, bulutdagi nusxani majburan olish';
+    b.style.cssText='background:#8a1f6a;color:#fff;border:none;border-radius:6px;padding:5px 11px;font-size:11px;cursor:pointer;margin-left:6px';
+    b.innerHTML='⬇️ Majburan olish';
+    anc.parentNode.insertBefore(b,anc.nextSibling);
+  }catch(e){}
+}
+setTimeout(addBtn,900); setTimeout(addBtn,2500);
 })();
 </script>
 </body>
