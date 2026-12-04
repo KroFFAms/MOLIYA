@@ -13270,5 +13270,166 @@ function addBtn(){
 setTimeout(addBtn,1200);
 })();
 </script>
+
+<script>
+/* ===== Ikki ta'minotchini birlashtirish (barcha oylarda) ===== */
+(function(){
+if(window._mgW)return; window._mgW=1;
+function N(v){return Number(v)||0;}
+function fmtS(n){try{return fmt(Math.round(n));}catch(e){return String(n);}}
+function oyNm(oi){try{return _OYNM[oi];}catch(e){return String(oi+1);}}
+function months(){
+  var a=[];
+  try{Object.keys(DB).forEach(function(y){ if(!/^\d{4}$/.test(y))return;
+    Object.keys(DB[y]).forEach(function(k){ if(!/^\d+$/.test(k))return;
+      if(DB[y][k]&&DB[y][k]._raw)a.push({y:y,oi:Number(k),ord:Number(y)*12+Number(k)});});});}catch(e){}
+  a.sort(function(p,q){return p.ord-q.ord;});return a;
+}
+function allNames(){
+  var o={},out=[];
+  months().forEach(function(mo){
+    var r=DB[mo.y][mo.oi]._raw;
+    (r.suppliers||[]).forEach(function(s){var n=(s.nom||'').trim();if(n&&!o[n]){o[n]=1;out.push(n);}});
+    ((r.xarid&&r.xarid.rows)||[]).forEach(function(x){var n=(x.tam||'').trim();if(n&&!o[n]){o[n]=1;out.push(n);}});
+  });
+  out.sort(function(a,b){return a.localeCompare(b);});
+  return out;
+}
+function plan(A,B){
+  var res=[];
+  months().forEach(function(mo){
+    var r=DB[mo.y][mo.oi]._raw, nx=0, k=0, t=0, hasS=false, sv=null;
+    ((r.xarid&&r.xarid.rows)||[]).forEach(function(x){
+      if((x.tam||'').trim()!==A)return; nx++;
+      try{k+=_xrSumma(x);}catch(e){}
+      try{t+=_xrPaidTam(x);}catch(e){}
+    });
+    (r.suppliers||[]).forEach(function(s){ if((s.nom||'').trim()===A){hasS=true;sv=s;} });
+    if(nx||hasS)res.push({y:mo.y,oi:mo.oi,nx:nx,k:k,t:t,hasS:hasS,
+      o:sv?N(sv.oldingi):0,uq:sv?N(sv.ular_q):0,mk:sv?N(sv.kelgan):0,mt:sv?N(sv.tolandi):0});
+  });
+  return res;
+}
+window._mgPrev=function(){
+  var A=(document.getElementById('mgA')||{}).value, B=(document.getElementById('mgB')||{}).value;
+  var box=document.getElementById('mgOut'); if(!box)return;
+  if(!A||!B||A===B){box.innerHTML='<div style="color:#a32d2d;font-size:11.5px">Ikki xil ta’minotchi tanlang.</div>';return;}
+  var pl=plan(A,B);
+  if(!pl.length){box.innerHTML='<div style="color:#8a6d1f;font-size:11.5px">“'+A+'” hech bir oyda uchramadi.</div>';return;}
+  var h='<table style="border-collapse:collapse;font-size:11.5px;margin-top:6px"><thead><tr style="background:#1F4E79;color:#fff">'+
+    '<th style="padding:4px 8px;text-align:left">Oy</th><th style="padding:4px 8px">Xarid qatori</th>'+
+    '<th style="padding:4px 8px">Keldi</th><th style="padding:4px 8px">To’landi</th>'+
+    '<th style="padding:4px 8px">Qarz qatori</th></tr></thead><tbody>';
+  var tn=0,tk=0,tt=0;
+  pl.forEach(function(r){
+    tn+=r.nx;tk+=r.k;tt+=r.t;
+    h+='<tr><td style="padding:3px 8px;border-bottom:1px solid #eee">'+oyNm(r.oi)+' '+r.y+'</td>'+
+      '<td style="padding:3px 8px;text-align:right;border-bottom:1px solid #eee">'+(r.nx||'—')+'</td>'+
+      '<td style="padding:3px 8px;text-align:right;border-bottom:1px solid #eee">'+(r.k?fmtS(r.k):'')+'</td>'+
+      '<td style="padding:3px 8px;text-align:right;border-bottom:1px solid #eee;color:#375623">'+(r.t?fmtS(r.t):'')+'</td>'+
+      '<td style="padding:3px 8px;text-align:center;border-bottom:1px solid #eee">'+(r.hasS?('oldingi '+fmtS(r.o)):'—')+'</td></tr>';
+  });
+  h+='<tr style="background:#EEF4FB;font-weight:700"><td style="padding:4px 8px">JAMI</td>'+
+    '<td style="padding:4px 8px;text-align:right">'+tn+'</td><td style="padding:4px 8px;text-align:right">'+fmtS(tk)+'</td>'+
+    '<td style="padding:4px 8px;text-align:right">'+fmtS(tt)+'</td><td></td></tr></tbody></table>'+
+    '<div style="margin-top:9px"><button type="button" onclick="_mgDo()" style="background:#C00000;color:#fff;border:none;border-radius:6px;padding:7px 14px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">✅ Birlashtirish</button>'+
+    ' <span style="color:#888;font-size:11px">— avval 💾 Zaxira oling</span></div>';
+  box.innerHTML=h;
+};
+window._mgDo=function(){
+  var A=(document.getElementById('mgA')||{}).value, B=(document.getElementById('mgB')||{}).value;
+  if(!A||!B||A===B)return;
+  var pl=plan(A,B);
+  if(!confirm('“'+A+'” butunlay “'+B+'” ga qo‘shiladi — '+pl.length+' ta oyda.\n\nXarid qatorlari yangi nomga o‘tadi, qarz qatorlari qo‘shiladi, eski nom o‘chadi.\nBu amalni faqat zaxiradan qaytarish mumkin.\n\nDavom etamizmi?'))return;
+  var nx=0, ns=0, touched=[];
+  months().forEach(function(mo){
+    var r=DB[mo.y][mo.oi]._raw, ch=false;
+    ((r.xarid&&r.xarid.rows)||[]).forEach(function(x){
+      if((x.tam||'').trim()!==A)return; x.tam=B; nx++; ch=true;
+    });
+    if(r.suppliers){
+      var ai=-1,bi=-1,j;
+      for(j=0;j<r.suppliers.length;j++){
+        var n=(r.suppliers[j].nom||'').trim();
+        if(n===A&&ai<0)ai=j; if(n===B&&bi<0)bi=j;
+      }
+      if(ai>=0){
+        var a=r.suppliers[ai];
+        if(bi>=0){
+          var b=r.suppliers[bi];
+          b.oldingi=N(b.oldingi)+N(a.oldingi);
+          b.ular_q=N(b.ular_q)+N(a.ular_q);
+          b.kelgan=N(b.kelgan)+N(a.kelgan);
+          b.tolandi=N(b.tolandi)+N(a.tolandi);
+          r.suppliers.splice(ai,1);
+        }else{ a.nom=B; }
+        ns++; ch=true;
+      }
+    }
+    if(!ch)return;
+    touched.push(mo);
+    var d=null; try{d=computeFromRaw(r);}catch(e){d=null;}
+    if(d){
+      var old=DB[mo.y][mo.oi], nd={},k1,k2;
+      for(k1 in old)nd[k1]=old[k1];
+      for(k2 in d){var v=d[k2];if(Array.isArray(v)&&v.length===0&&Array.isArray(old[k2])&&old[k2].length>0)continue;nd[k2]=v;}
+      nd._raw=r; nd.sana=new Date().toLocaleDateString('ru-RU'); nd._ts=Date.now();
+      DB[mo.y][mo.oi]=nd;
+    }
+    try{_stamp(mo.y,mo.oi);}catch(e){}
+  });
+  try{save();}catch(e){}
+  try{var c=entryYM(),oi=Number(c.m)-1;
+    if(DB[c.y]&&DB[c.y][oi]&&DB[c.y][oi]._raw){window.ENTRY=JSON.parse(JSON.stringify(DB[c.y][oi]._raw));renderEntry();}
+  }catch(e){}
+  try{render();}catch(e){}
+  setTimeout(function(){try{syncRetry(1);}catch(e){}},3000);
+  alert('✅ Birlashtirildi: '+nx+' ta xarid qatori, '+ns+' ta qarz qatori, '+touched.length+' ta oy.');
+  try{_mgOpen();}catch(e){}
+};
+window._mgOpen=function(){
+  var h=document.getElementById('mgRep');
+  if(!h){
+    var t3=document.getElementById('t3'), onT3=t3&&t3.offsetParent!==null;
+    var anc=(onT3?document.getElementById('mgBtn2'):null)||document.querySelector('button[onclick="supCarryBtn()"]')||document.getElementById('mgBtn2');
+    h=document.createElement('div'); h.id='mgRep';
+    if(anc&&anc.parentNode)anc.parentNode.insertBefore(h,anc.nextSibling);
+    else{h.style.cssText='position:fixed;left:3%;right:3%;top:8%;max-height:80%;overflow:auto;z-index:99999;background:#fff;box-shadow:0 8px 32px rgba(0,0,0,.3);border-radius:10px;padding:6px';document.body.appendChild(h);}
+  }
+  var nm=allNames();
+  var opt=function(id,lbl){
+    var o='<select id="'+id+'" onchange="_mgPrev()" style="padding:4px 7px;font-size:11.5px;border:1px solid #d7deea;border-radius:6px;font-family:inherit;max-width:260px"><option value="">'+lbl+'</option>';
+    nm.forEach(function(n){o+='<option>'+n.replace(/</g,'&lt;')+'</option>';});
+    return o+'</select>';
+  };
+  h.innerHTML='<div style="margin:8px 0;padding:11px 13px;background:#fff;border:1px solid #b9d3ec;border-radius:9px;font-size:12px">'+
+    '<div style="font-weight:700;color:#1F4E79;margin-bottom:8px">🔗 Ta’minotchilarni birlashtirish'+
+    ' <button type="button" onclick="var e=document.getElementById(\'mgRep\');if(e)e.innerHTML=\'\'" style="float:right;background:#fff;border:1px solid #ddd;border-radius:5px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit">✕</button></div>'+
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+opt('mgA','Qaysi nom yo‘qolsin…')+
+    '<span style="font-size:14px">→</span>'+opt('mgB','Qaysi nomga qo‘shilsin…')+'</div>'+
+    '<div id="mgOut" style="margin-top:8px"></div></div>';
+  try{h.scrollIntoView({block:'center'});}catch(e){}
+};
+function mk(id){
+  var b=document.createElement('button');
+  b.id=id;b.type='button';b.setAttribute('onclick','_mgOpen()');
+  b.style.cssText='margin:2px 0 8px 8px;background:#fff;border:1px solid #b9d3ec;border-radius:6px;padding:6px 11px;font-size:11.5px;cursor:pointer;color:#1F4E79;font-weight:600;font-family:inherit';
+  b.innerHTML='🔗 Ta’minotchilarni birlashtirish';
+  return b;
+}
+function addBtn(){
+  try{
+    var anc=document.querySelector('button[onclick="supCarryBtn()"]');
+    if(anc&&!document.getElementById('mgBtn'))anc.parentNode.insertBefore(mk('mgBtn'),anc.nextSibling);
+    var t3=document.getElementById('t3');
+    if(t3&&t3.firstChild&&!document.getElementById('mgBtn2')){
+      var w=document.createElement('div'); w.style.cssText='margin:0 0 8px';
+      w.appendChild(mk('mgBtn2')); t3.insertBefore(w,t3.firstChild);
+    }
+  }catch(e){}
+}
+setInterval(addBtn,1500); setTimeout(addBtn,1500);
+})();
+</script>
 </body>
 </html>
