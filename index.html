@@ -13535,6 +13535,8 @@ function bar(){
 }
 window._gdReload=function(){
   try{var b=document.getElementById('gdBar');if(b&&b.parentNode)b.parentNode.removeChild(b);}catch(e){}
+  try{var b2=document.getElementById('dgBar');if(b2&&b2.parentNode)b2.parentNode.removeChild(b2);}catch(e){}
+  window._dgOff=0;
   warned=0;
   try{loadEntry();}catch(e){}
   try{touch();}catch(e){}
@@ -13582,8 +13584,39 @@ function mlBar(){
   }catch(e){}
 }
 setInterval(mlBar,2000); setTimeout(mlBar,2000);
+/* ---- Kamayishdan himoya: saqlash oydagi to'ldirilgan kataklarni keskin kamaytirsa ---- */
+function scoreNow(){ try{var c=cur(); if(!c)return 0; return _monthScore(DB[c.y]&&DB[c.y][c.oi]);}catch(e){return 0;} }
+function scoreNew(){ try{ return _fillScore(window.ENTRY||{}); }catch(e){ return -1; } }
+var _bakDone={};
+function dropGuard(silent){
+  try{
+    var o=scoreNow(), n=scoreNew();
+    if(o<=0||n<0)return false;
+    var yo=o-n;
+    if(yo<=0)return false;
+    if(yo<10 && yo<o*0.05)return false;   /* kichik farq — oddiy tahrir */
+    var c=cur(), k=c?(c.y+'_'+c.oi):'x';
+    if(!_bakDone[k]){ _bakDone[k]=1; try{_bakAdd('saqlashdan oldin (ma’lumot kamaydi)');}catch(e){} }
+    if(silent){ dropBar(o,n); return true; }
+    return !confirm('⚠️ DIQQAT\n\nShu saqlashdan keyin bu oydagi to‘ldirilgan kataklar '+o+' tadan '+n+' taga tushadi — '+yo+' ta kamayadi.\n\nAgar siz qator o‘chirmagan bo‘lsangiz, bu ma’lumot yo‘qolayotganini bildiradi.\nZaxira avtomatik olindi.\n\nBaribir saqlansinmi?');
+  }catch(e){}
+  return false;
+}
+function dropBar(o,n){
+  try{
+    if(document.getElementById('dgBar'))return;
+    var d=document.createElement('div'); d.id='dgBar';
+    d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:100000;background:#8a1f1f;color:#fff;padding:10px 14px;font-size:13px;font-weight:600;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.3);font-family:inherit';
+    d.innerHTML='⚠️ Avto-saqlash <b>to‘xtatildi</b>: ekrandagi nusxada '+(o-n)+' ta katak kam ('+o+' → '+n+'). Ma’lumot yo‘qolmasligi uchun yozilmadi. Zaxira olindi.'+
+      ' <button type="button" onclick="_gdReload()" style="margin-left:10px;background:#fff;color:#8a1f1f;border:none;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">🔄 Oyni qaytadan yuklash</button>'+
+      ' <button type="button" onclick="_dgIgnore()" style="margin-left:6px;background:transparent;color:#fff;border:1px solid #fff;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:inherit">Men o‘chirdim, davom et</button>';
+    document.body.appendChild(d);
+  }catch(e){}
+}
+window._dgIgnore=function(){ window._dgOff=1; var b=document.getElementById('dgBar'); if(b&&b.parentNode)b.parentNode.removeChild(b); };
 function block(){
   if(monthLocked()){ mlBar(); return true; }
+  if(!window._dgOff && dropGuard(true)) return true;
   if(!stale())return false;
   bar();
   if(!warned){warned=1;try{console.warn('Moliya: saqlash to‘xtatildi — bufer eskirgan');}catch(e){}}
@@ -13654,11 +13687,74 @@ function plan(){
     bj:diff(raw.birja&&raw.birja.contracts, E.birja&&E.birja.contracts, BK)
   };
 }
+function oyNmR(oi){try{return _OYNM[oi];}catch(e){return String(oi+1);}}
+function planAll(){
+  var res=[];
+  if(!BK_DATA)return res;
+  Object.keys(BK_DATA).forEach(function(y){
+    if(!/^\d{4}$/.test(y))return;
+    Object.keys(BK_DATA[y]).forEach(function(k){
+      if(!/^\d+$/.test(k))return;
+      var oi=Number(k), raw=BK_DATA[y][k]&&BK_DATA[y][k]._raw;
+      if(!raw)return;
+      var cm=(window.DB&&DB[y]&&DB[y][oi]&&DB[y][oi]._raw)||{};
+      function diff(bRows,cRows,keys){
+        var have={}; (cRows||[]).forEach(function(r){ if(!empty(r,keys))have[sig(r,keys)]=1; });
+        var out=[]; (bRows||[]).forEach(function(r){ if(empty(r,keys))return; var kk=sig(r,keys); if(have[kk])return; have[kk]=1; out.push(r); });
+        return out;
+      }
+      var o={y:y,oi:oi,
+        xr:diff(raw.xarid&&raw.xarid.rows, cm.xarid&&cm.xarid.rows, XK),
+        xa:diff(raw.xarajat&&raw.xarajat.rows, cm.xarajat&&cm.xarajat.rows, AK),
+        bj:diff(raw.birja&&raw.birja.contracts, cm.birja&&cm.birja.contracts, BK)};
+      if(o.xr.length||o.xa.length||o.bj.length)res.push(o);
+    });
+  });
+  res.sort(function(a,b){return (Number(a.y)*12+a.oi)-(Number(b.y)*12+b.oi);});
+  return res;
+}
+window._rsAll=function(){
+  if(!BK_DATA){alert('Avval zaxira faylini tanlang.');return;}
+  var pl=planAll();
+  if(!pl.length){alert('✅ Hech bir oyda yo‘qolgan qator topilmadi.');return;}
+  var cnt=0,txt='';
+  pl.forEach(function(r){var n=r.xr.length+r.xa.length+r.bj.length;cnt+=n;
+    txt+='\n  • '+oyNmR(r.oi)+' '+r.y+' — '+n+' ta (xarid '+r.xr.length+', xarajat '+r.xa.length+', birja '+r.bj.length+')';});
+  if(!confirm('Barcha oylar bo‘yicha '+cnt+' ta yo‘qolgan qator topildi:'+txt+'\n\nHech narsa ustiga yozilmaydi — faqat yetishmayotganlari qo‘shiladi.\nHar oy qayta hisoblanib saqlanadi.\n\nDavom etamizmi?'))return;
+  var done=0,oylar=0;
+  pl.forEach(function(r){
+    var raw=(DB[r.y]&&DB[r.y][r.oi]&&DB[r.y][r.oi]._raw);
+    if(!raw)return;
+    if(!raw.xarid)raw.xarid={rows:[]}; if(!raw.xarid.rows)raw.xarid.rows=[];
+    if(!raw.xarajat)raw.xarajat={rows:[]}; if(!raw.xarajat.rows)raw.xarajat.rows=[];
+    if(!raw.birja)raw.birja={hr:0,contracts:[]}; if(!raw.birja.contracts)raw.birja.contracts=[];
+    r.xr.forEach(function(x){raw.xarid.rows.push(JSON.parse(JSON.stringify(x)));done++;});
+    r.xa.forEach(function(x){raw.xarajat.rows.push(JSON.parse(JSON.stringify(x)));done++;});
+    r.bj.forEach(function(x){raw.birja.contracts.push(JSON.parse(JSON.stringify(x)));done++;});
+    var d=null; try{d=computeFromRaw(raw);}catch(e){d=null;}
+    if(d){var old=DB[r.y][r.oi],nd={},k1,k2;
+      for(k1 in old)nd[k1]=old[k1];
+      for(k2 in d){var v=d[k2];if(Array.isArray(v)&&v.length===0&&Array.isArray(old[k2])&&old[k2].length>0)continue;nd[k2]=v;}
+      nd._raw=raw; nd.sana=new Date().toLocaleDateString('ru-RU'); nd._ts=Date.now();
+      DB[r.y][r.oi]=nd;}
+    try{_stamp(r.y,r.oi);}catch(e){}
+    oylar++;
+  });
+  try{save();}catch(e){}
+  try{var c=entryYM(),oi2=Number(c.m)-1;
+    if(DB[c.y]&&DB[c.y][oi2]&&DB[c.y][oi2]._raw){window.ENTRY=JSON.parse(JSON.stringify(DB[c.y][oi2]._raw));
+      try{ENTRY._srcTs=DB[c.y][oi2]._ts;}catch(e){}
+      renderEntry();}
+  }catch(e){}
+  try{render();}catch(e){}
+  setTimeout(function(){try{syncRetry(1);}catch(e){}},3000);
+  alert('✅ '+done+' ta qator qaytarildi, '+oylar+' ta oy yangilandi va saqlandi.');
+};
 window._rsShow=function(){
   var h=host(), pl=plan();
   if(!pl){h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#FFF6E0;border:1px solid #e8d59a;border-radius:8px;font-size:12px;color:#8a6d1f">Zaxirada shu oy topilmadi. Kiritishda to‘g‘ri oyni oching.</div>';return;}
   var n=pl.xr.length+pl.xa.length+pl.bj.length;
-  if(!n){h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#E8F5E9;border:1px solid #b9ddbd;border-radius:8px;font-size:12px;color:#2e6b33">✅ Zaxirada bu oyda yo‘qolgan qator topilmadi — hammasi joyida.</div>';return;}
+  if(!n){h.innerHTML='<div style="margin:8px 0;padding:11px 13px;background:#fff;border:1px solid #b9ddbd;border-radius:9px;font-size:12px"><div style="color:#2e6b33;margin-bottom:8px">\u2705 Zaxirada <b>bu oyda</b> yo\u2018qolgan qator topilmadi.</div><button type="button" onclick="_rsAll()" style="background:#1F4E79;color:#fff;border:none;border-radius:6px;padding:7px 15px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">\ud83d\uddd3\ufe0f Barcha oylarni tekshirish</button></div>';return;}
   var sx=0; pl.xr.forEach(function(r){sx+=N(r.summa);});
   var det='';
   pl.xr.slice(0,40).forEach(function(r){det+='<tr><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">📦 xarid</td><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap">'+(r.sana||'')+'</td><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">'+String(r.tam||'')+'</td><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">'+String(r.tovar||'').slice(0,30)+'</td><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;white-space:nowrap">'+fmtS(N(r.summa))+'</td></tr>';});
@@ -13672,7 +13768,7 @@ window._rsShow=function(){
     '<div style="max-height:320px;overflow:auto;border:1px solid #eee;border-radius:6px"><table style="border-collapse:collapse;font-size:11.5px;width:100%">'+
     '<thead><tr style="background:#f5f7fa;position:sticky;top:0"><th style="padding:4px 7px;text-align:left">Tur</th><th style="padding:4px 7px;text-align:left">Sana</th>'+
     '<th style="padding:4px 7px;text-align:left">Ta’minotchi</th><th style="padding:4px 7px;text-align:left">Izoh</th><th style="padding:4px 7px;text-align:right">Summa</th></tr></thead><tbody>'+det+'</tbody></table></div>'+
-    '<div style="margin-top:10px"><button type="button" onclick="_rsDo()" style="background:#1F7A3D;color:#fff;border:none;border-radius:6px;padding:7px 15px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">✅ Yo‘qolganlarni qaytarish</button>'+
+    '<div style="margin-top:10px"><button type="button" onclick="_rsDo()" style="background:#1F7A3D;color:#fff;border:none;border-radius:6px;padding:7px 15px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">✅ Shu oyni qaytarish</button>'+' <button type="button" onclick="_rsAll()" style="background:#1F4E79;color:#fff;border:none;border-radius:6px;padding:7px 15px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">\ud83d\uddd3\ufe0f Barcha oylarni qaytarish</button>'+
     ' <span style="color:#888;font-size:11px">— avval 💾 Zaxira oling</span></div></div>';
   try{h.scrollIntoView({block:'center'});}catch(e){}
 };
