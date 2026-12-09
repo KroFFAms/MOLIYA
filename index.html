@@ -11776,7 +11776,12 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
     o.ish=ih.reduce(function(a,x){return a+(Number(x.nachis)||0);},0);
     o.ish_qoldi=ih.reduce(function(a,x){return a+(Number(x.qoldiq)||0);},0);
     o.soliq=(d.soliq||0)||(o.mag_sol+o.bir_sol+(d.tun_sol||0));
-    o.xarid=d.xar_yangi||0;o.xar_tol=d.xar_tolandi||0;o.xar_qold=d.xar_qoldiq||0;
+    /* XATO TUZATILDI: ilgari bu yerga MIJOZGA berilgan qarz (xaridor_qarz.yangi) yozilardi,
+       natijada "Xaridlar (ta'minotchidan)" va "Mijozlarga qarzga berdik" bir xil raqam chiqardi.
+       To'g'risi — shu oyda ta'minotchilarga haqiqatda to'langan pul. */
+    o.xarid=(function(){var _s=0;(d.suppliers||[]).forEach(function(x){ if(String(x.nom||'').indexOf('$')>=0)return; _s+=Number(x.tolandi)||0; });return _s;})();
+    o.tamKel=(function(){var _s=0;(d.suppliers||[]).forEach(function(x){ if(String(x.nom||'').indexOf('$')>=0)return; _s+=Number(x.kelgan)||0; });return _s;})();
+    o.xar_tol=d.xar_tolandi||0;o.xar_qold=d.xar_qoldiq||0;
     o.qarz_som=d.qarz_som||0;o.qarz_d=d.qarz_d||0;
     o.kassa=d.qold_jami||0;
     o.sof=d.sof||(o.mag_f+o.bir_f+o.tun_f);
@@ -11907,7 +11912,7 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
     h+='<div class="dbox"><div class="db-h">💸 Xarajatlar</div>'+
       '<div onclick="_dashGo(\'t4\')" style="cursor:pointer">'+bar('💰 Ish haqi'+(o.ish_qoldi>0?(' (to‘lanmagan '+fk(o.ish_qoldi)+')'):''),o.ish,xmax,'#C65911')+'</div>'+
       '<div onclick="_dashGo(\'t5\')" style="cursor:pointer">'+bar('🧾 Soliqlar',o.soliq,xmax,'#7030A0')+'</div>'+
-      '<div onclick="_dashGo(\'t3\')" style="cursor:pointer">'+bar('🛒 Xaridlar (ta’minotchidan)',o.xarid,xmax,'#1F4E79')+'</div>'+
+      '<div onclick="_dashGo(\'t3\')" style="cursor:pointer">'+bar('🛒 Ta’minotchilarga to‘langan'+(o.tamKel?(' · olingan tovar '+fk(o.tamKel)):''),o.xarid,xmax,'#1F4E79')+'</div>'+
       '<div onclick="_dashGo(\'xnom\')" style="cursor:pointer">'+bar('💸 Boshqa (qolgan chiqim)',Math.max(0,o.chiqim-o.ish-o.soliq-o.xarid),xmax,'#8a8f98')+'</div>'+
       '<div class="dnote">Har qatorni bosing — o‘sha bo‘lim ochiladi</div></div>';
 
