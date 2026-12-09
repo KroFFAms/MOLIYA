@@ -14013,5 +14013,207 @@ function addBtn(){
 setInterval(addBtn,1500); setTimeout(addBtn,1600);
 })();
 </script>
+
+<script>
+/* ===== Xaridlarni Savdo bazasidan olish (nakladnoy kirimlari) ===== */
+(function(){
+if(window._sxW)return; window._sxW=1;
+var EV='savdo_ev';
+function N(v){return Number(v)||0;}
+function fmtS(n){try{return fmt(Math.round(n));}catch(e){return String(n);}}
+function p2(n){return (n<10?'0':'')+n;}
+function monthRange(){
+  var c=entryYM(), y=Number(c.y), m=Number(c.m);
+  var a=new Date(y,m-1,1,0,0,0), b=new Date(y,m,1,0,0,0);
+  return {from:a.toISOString(), to:b.toISOString(), y:y, m:m};
+}
+function sbGet(q){
+  return fetch(SB_URL+'/rest/v1/'+q,{headers:_sbHdr()}).then(function(r){
+    if(!r.ok)return r.text().then(function(t){throw new Error('HTTP '+r.status+' '+t.slice(0,90));});
+    return r.json();});
+}
+var PLAN=null;
+window._sxLoad=function(){
+  var h=host2();
+  h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#EAF3FB;border:1px solid #b9d3ec;border-radius:8px;font-size:12px;color:#1F4E79">⏳ Savdo bazasidan o‘qilmoqda…</div>';
+  var R=monthRange();
+  Promise.all([
+    sbGet(EV+'?select=ts,payload&kind=eq.kirim&ts=gte.'+encodeURIComponent(R.from)+'&ts=lt.'+encodeURIComponent(R.to)+'&order=ts&limit=5000'),
+    sbGet(EV+'?select=payload&kind=eq.sup&limit=5000'),
+    sbGet(EV+'?select=payload&kind=eq.prodadd&limit=5000').catch(function(){return [];})
+  ]).then(function(res){
+    var evs=res[0]||[], sups=res[1]||[];
+    var SN={}; sups.forEach(function(r){var p=r.payload||{}; if(p.id)SN[p.id]=p.nom||'';});
+    var G={};
+    evs.forEach(function(r){
+      var p=r.payload||{}; if(!p)return;
+      var sm=N(p.summa); if(!sm)return;
+      var d=new Date(r.ts);
+      var key=(p.nak||('d'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())))+'|'+(p.supId||'');
+      if(!G[key])G[key]={sana:p2(d.getDate())+'.'+p2(d.getMonth()+1)+'.'+d.getFullYear(),sup:SN[p.supId]||'',supId:p.supId||'',summa:0,paid:0,n:0};
+      G[key].summa+=sm; G[key].paid+=N(p.paid); G[key].n++;
+    });
+    var moliyaSup={}; ((window.ENTRY&&ENTRY.suppliers)||[]).forEach(function(x){var n=(x.nom||'').trim(); if(n)moliyaSup[n.toLowerCase()]=n;});
+    function match(nm){
+      if(!nm)return '';
+      var k=String(nm).toLowerCase().trim();
+      if(moliyaSup[k])return moliyaSup[k];
+      for(var q in moliyaSup){ if(q.indexOf(k)>=0||k.indexOf(q)>=0)return moliyaSup[q]; }
+      return '';
+    }
+    var have={};
+    ((window.ENTRY&&ENTRY.xarid&&ENTRY.xarid.rows)||[]).forEach(function(r){
+      var k=(r.sana||'')+'|'+Math.round(N(r.summa));
+      if(Math.round(N(r.summa)))have[k]=1;
+    });
+    var rows=[];
+    Object.keys(G).forEach(function(k){
+      var g=G[k];
+      if(g.summa<=0)return;
+      var kk=g.sana+'|'+Math.round(g.summa);
+      if(have[kk])return;
+      rows.push({sana:g.sana,sup:g.sup,tam:match(g.sup),tovar:(g.n>1?(g.n+' xil tovar'):'tovar'),summa:Math.round(g.summa),paid:Math.round(g.paid)});
+    });
+    rows.sort(function(a,b){return a.sana<b.sana?-1:1;});
+    PLAN=rows;
+    if(!rows.length){h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#E8F5E9;border:1px solid #b9ddbd;border-radius:8px;font-size:12px;color:#2e6b33">✅ Savdo bazasida bu oy uchun Moliyada yo‘q xarid topilmadi.</div>';return;}
+    var tot=0,det='';
+    rows.forEach(function(r){
+      tot+=r.summa;
+      det+='<tr><td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;white-space:nowrap">'+r.sana+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">'+(r.sup||'<i style="color:#bbb">—</i>')+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">'+(r.tam?('<span style="color:#1F7A3D">'+r.tam+'</span>'):'<span style="color:#a32d2d">mos keluvchi yo‘q</span>')+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1">'+r.tovar+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;white-space:nowrap">'+fmtS(r.summa)+'</td>'+
+        '<td style="padding:3px 7px;border-bottom:1px solid #f1f1f1;text-align:right;white-space:nowrap;color:#375623">'+(r.paid?fmtS(r.paid):'')+'</td></tr>';
+    });
+    h.innerHTML='<div style="margin:8px 0;padding:11px 13px;background:#fff;border:1px solid #b9d3ec;border-radius:9px;font-size:12px">'+
+      '<div style="font-weight:700;color:#1F4E79;margin-bottom:6px">📥 Savdo bazasidan '+rows.length+' ta xarid — jami '+fmtS(tot)+
+      ' <button type="button" onclick="var e=document.getElementById(\'sxRep\');if(e)e.innerHTML=\'\'" style="float:right;background:#fff;border:1px solid #ddd;border-radius:5px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit">✕</button></div>'+
+      '<div style="font-size:11px;color:#888;margin-bottom:8px">Nakladnoy bo‘yicha guruhlangan. Moliyada o‘sha sana va summada qator bor bo‘lsa, qo‘shilmaydi. Ta’minotchi nomi mos kelmasa, qator qo‘shiladi-yu, ta’minotchi bo‘sh qoladi — keyin o‘zingiz tanlaysiz.</div>'+
+      '<div style="max-height:320px;overflow:auto;border:1px solid #eee;border-radius:6px"><table style="border-collapse:collapse;font-size:11.5px;width:100%">'+
+      '<thead><tr style="background:#f5f7fa;position:sticky;top:0"><th style="padding:4px 7px;text-align:left">Sana</th><th style="padding:4px 7px;text-align:left">Savdodagi ta’minotchi</th>'+
+      '<th style="padding:4px 7px;text-align:left">Moliyadagi</th><th style="padding:4px 7px;text-align:left">Tovar</th>'+
+      '<th style="padding:4px 7px;text-align:right">Summa</th><th style="padding:4px 7px;text-align:right">To’langan</th></tr></thead><tbody>'+det+'</tbody></table></div>'+
+      '<div style="margin-top:10px"><button type="button" onclick="_sxAdd()" style="background:#1F7A3D;color:#fff;border:none;border-radius:6px;padding:7px 15px;font-size:12px;cursor:pointer;font-weight:600;font-family:inherit">✅ Xarid jadvaliga qo‘shish</button>'+
+      ' <span style="color:#888;font-size:11px">— avval 💾 Zaxira oling</span></div></div>';
+    try{h.scrollIntoView({block:'center'});}catch(e){}
+  }).catch(function(e){
+    h.innerHTML='<div style="margin:8px 0;padding:9px 12px;background:#FFE9E9;border:1px solid #f0b8b8;border-radius:8px;font-size:12px;color:#a32d2d">⛔ Savdo bazasidan o‘qib bo‘lmadi: '+(e&&e.message?e.message:'xato')+'</div>';
+  });
+};
+window._sxAdd=function(){
+  if(!PLAN||!PLAN.length)return;
+  var tot=0; PLAN.forEach(function(r){tot+=r.summa;});
+  if(!confirm(PLAN.length+' ta xarid qatori qo‘shiladi, jami '+fmtS(tot)+'.\n\nMavjud qatorlarga tegilmaydi.\n\nDavom etamizmi?'))return;
+  var E=window.ENTRY;
+  if(!E.xarid)E.xarid={rows:[]}; if(!E.xarid.rows)E.xarid.rows=[];
+  var tmpl=(typeof _XR_DEF!=='undefined')?_XR_DEF:{};
+  PLAN.forEach(function(r){
+    var row=JSON.parse(JSON.stringify(tmpl));
+    row.sana=r.sana; row.tam=r.tam||''; row.tovar=r.tovar; row.summa=r.summa; row.val='';
+    if(r.paid)row.naqd=r.paid;
+    if(!r.tam&&r.sup)row.izoh='Savdo: '+r.sup;
+    E.xarid.rows.push(row);
+  });
+  try{renderEntry();}catch(e){}
+  try{autoSaveEntrySilent();}catch(e){}
+  alert('✅ '+PLAN.length+' ta xarid qatori qo‘shildi.\n\nTekshirib chiqing, ta’minotchisi bo‘shlarini tanlang, keyin 💾 Hisoblab saqlash.');
+  PLAN=null;
+  var h=document.getElementById('sxRep'); if(h)h.innerHTML='';
+};
+function host2(){
+  var h=document.getElementById('sxRep');
+  if(h)return h;
+  var anc=document.getElementById('kirAuto');
+  h=document.createElement('div'); h.id='sxRep';
+  if(anc&&anc.parentNode)anc.parentNode.insertBefore(h,anc.nextSibling);
+  else{h.style.cssText='position:fixed;left:3%;right:3%;top:8%;max-height:80%;overflow:auto;z-index:99999;background:#fff;box-shadow:0 8px 32px rgba(0,0,0,.3);border-radius:10px;padding:8px';document.body.appendChild(h);}
+  return h;
+}
+function addBtn(){
+  try{
+    var anc=document.getElementById('kirAuto');
+    if(!anc||document.getElementById('sxBtn'))return;
+    var b=document.createElement('button');
+    b.id='sxBtn'; b.type='button'; b.setAttribute('onclick','_sxLoad()');
+    b.style.cssText='margin-left:8px;background:#1F4E79;color:#fff;border:none;border-radius:6px;padding:5px 11px;font-size:11.5px;cursor:pointer;font-weight:600;font-family:inherit';
+    b.innerHTML='📥 Xaridlarni Savdodan olish';
+    anc.parentNode.insertBefore(b,anc.nextSibling);
+  }catch(e){}
+}
+setInterval(addBtn,1500); setTimeout(addBtn,1700);
+})();
+</script>
+<script>
+/* ===== TARIX KAFOLATI (_tzW) =====
+   Maqsad: bulutdagi nusxa ustiga yozilib ketsa ham, orqaga qaytarish mumkin bo'lsin.
+   1) moliya_tarix jadvali bir marta topilmasa — butun sessiyaga o'chib qolmaydi, 2 daqiqadan keyin qayta urinadi.
+   2) Nusxa oralig'i 5 daqiqadan 90 soniyaga tushirildi.
+   3) Bulutdan tortishdan OLDIN shu kompyuterdagi hamma to'la oyning nusxasi majburan tarixga yoziladi.
+   Hozirgi ma'lumotga tegmaydi — faqat nusxa oladi. */
+(function(){
+  if(window._tzW)return; window._tzW=1;
+  if(typeof _tarixYoz!=='function')return;
+
+  try{ _tarixYoq=false; }catch(e){}
+  var _yoqT=0;
+
+  var oYoz=_tarixYoz;
+  var T={},S={};
+  window._tarixYoz=function(y,oi,majbur){
+    try{
+      if(_tarixYoq){
+        if(Date.now()-_yoqT>120000){ _tarixYoq=false; }
+        else return Promise.resolve(false);
+      }
+    }catch(e){}
+    var pr;
+    try{
+      var k=String(y)+'_'+String(oi);
+      var m=DB[y]&&DB[y][oi];
+      if(!m||!m._raw)return Promise.resolve(false);
+      var sc=_monthScore(m), now=Date.now();
+      var last=T[k]||0, lastS=(S[k]==null?-1:S[k]);
+      if(!majbur && now-last<90000 && sc>=lastS) return Promise.resolve(false);
+      T[k]=now; S[k]=sc;
+      pr=oYoz(y,oi,true);
+    }catch(e){ pr=oYoz(y,oi,majbur); }
+    try{ pr&&pr.then&&pr.then(function(ok){ if(!ok){ try{ if(_tarixYoq)_yoqT=Date.now(); }catch(e){} } }); }catch(e){}
+    return pr;
+  };
+
+  function hammasiniYoz(cb){
+    var ish=[];
+    try{
+      Object.keys(DB).forEach(function(y){
+        if(!/^\d{4}$/.test(y))return;
+        Object.keys(DB[y]).forEach(function(k){
+          if(!/^\d+$/.test(k))return;
+          var m=DB[y][k];
+          if(m&&m._raw&&_monthScore(m)>0) ish.push([y,Number(k)]);
+        });
+      });
+    }catch(e){}
+    if(!ish.length){ cb&&cb(); return; }
+    var n=0,done=0,fired=false;
+    var bekor=setTimeout(function(){ if(!fired){ fired=true; cb&&cb(); } },12000);
+    function fin(){ done++; if(done>=n&&!fired){ fired=true; clearTimeout(bekor); cb&&cb(); } }
+    ish.forEach(function(a){
+      try{ var pr=window._tarixYoz(a[0],a[1],true); n++; (pr&&pr.then?pr:Promise.resolve()).then(fin,fin); }catch(e){}
+    });
+    if(!n&&!fired){ fired=true; clearTimeout(bekor); cb&&cb(); }
+  }
+
+  if(typeof _pullBackup==='function'){
+    var oPB=_pullBackup;
+    window._pullBackup=function(cb){
+      try{ _sbStatus('☁️ Tarixga nusxa olinyapti...'); }catch(e){}
+      hammasiniYoz(function(){ oPB(cb); });
+    };
+  }
+  window._tzHammasi=hammasiniYoz;
+})();
+</script>
 </body>
 </html>
