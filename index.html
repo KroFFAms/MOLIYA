@@ -11899,7 +11899,7 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
     /* 1-qator: 4 KPI */
     var mijQarz=sv?(sv.qarzga-sv.qarz_qaytdi):null;
     h+='<div class="dgrid4">'+
-      kpi('💰','Sof foyda',f(o.sof),'kirim '+fk(o.kirim)+' · chiqim '+fk(o.chiqim),o.sof>=0?'#1F7A3D':'#C00000','t1',tr(o.sof,op?op.sof:null))+
+      kpi('💰','Pul oqimi (kirim − chiqim)',f(o.sof),'kirim '+fk(o.kirim)+' · chiqim '+fk(o.chiqim),o.sof>=0?'#1F7A3D':'#C00000','t1',tr(o.sof,op?op.sof:null))+
       kpi('🏪','Magazin savdosi',sv?f(sv.jami):f(o.mag_k),sv?(sv.chek+' chek · vozvrat '+fk(sv.vozvrat)):'kassa bo‘yicha','#1F4E79','tsv',tr(o.mag_k,op?op.mag_k:null))+
       kpi('🏦','Kassa qoldig‘i',f(o.kassa),'oy oxiriga','#7030A0','t1',null)+
       kpi('📦','Ta’minotchi qarzi',f(o.qarz_som),(o.qarz_d?('+ $ '+f(o.qarz_d)+' dollarda'):'so‘mda'),'#C00000','t3',null)+
