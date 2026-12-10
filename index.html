@@ -455,6 +455,7 @@ function _pinOk(v){
 function checkLockPin(){
   var v=document.getElementById('lockPin').value;
   if(_pinOk(v)){
+    try{ MKEY=String(v); localStorage.setItem('moliya_ck',MKEY); }catch(e){}
     try{localStorage.setItem('moliya_auth','1');}catch(e){}
     try{localStorage.setItem('moliya_auth_ts',String(Date.now()));}catch(e){}
     try{localStorage.setItem('moliya_pin_ok','1');}catch(e){}
@@ -604,6 +605,18 @@ function saveSozlamalar(){
     SOZ.pinh = _pinHash(newPin);
     // checkLockPin ni yangilash uchun dinamik funksiya
     window._currentPin = newPin;
+    /* Bulutdagi kalitni ham yangilaymiz (eski parol bilan) */
+    try{
+      var _oldK=String(oldPin);
+      fetch(SB_URL+'/rest/v1/rpc/kroff_kod_ozgartir',{method:'POST',headers:_sbHdr({'x-kroff-key':_oldK}),body:JSON.stringify({p_tur:'moliya',p_eski:_oldK,p_yangi:newPin})})
+        .then(function(r){ return r.ok ? r.json().catch(function(){return true;}) : false; })
+        .then(function(j){
+          if(j===false||j==null){ _sbStatus('\u26a0\ufe0f Bulut paroli yangilanmadi \u2014 bulut ishlamay qolishi mumkin','#ffd0d0'); return; }
+          MKEY=String(newPin); try{ localStorage.setItem('moliya_ck',MKEY); }catch(e){}
+          _sbStatus('\u2601\ufe0f Bulut paroli yangilandi','#b7f0c0');
+        })
+        .catch(function(){ _sbStatus('\u26a0\ufe0f Bulut paroli yangilanmadi','#ffd0d0'); });
+    }catch(e){}
   }
 
   try{ localStorage.setItem('moliya_soz', JSON.stringify(SOZ)); }catch(e){}
@@ -1220,7 +1233,8 @@ function save(){
 var SB_URL='https://wfmwxwdawiectcusjnkz.supabase.co';
 var SB_KEY='sb_publishable_xEPsFgv-ACNKeAFJt2MMiA_Q3Vbte4F';
 var SB_TBL='moliya';
-function _sbHdr(extra){var h={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};if(extra){for(var k in extra)h[k]=extra[k];}return h;}
+var MKEY=''; try{ MKEY=localStorage.getItem('moliya_ck')||''; }catch(e){}
+function _sbHdr(extra){var h={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};if(MKEY)h['x-kroff-key']=MKEY;if(extra){for(var k in extra)h[k]=extra[k];}return h;}
 function _sbStatus(txt,color){var el=document.getElementById('sbStatus');if(el){el.textContent=txt;el.style.color=color||'rgba(255,255,255,.75)';}}
 function _sbRows(){var rows=[];Object.keys(DB).forEach(function(y){if(isNaN(Number(y)))return;Object.keys(DB[y]).forEach(function(oi){if(isNaN(Number(oi))||!DB[y][oi]||typeof DB[y][oi]!=='object')return;rows.push({id:String(y)+'_'+String(oi),y:String(y),oi:Number(oi),payload:DB[y][oi],updated_at:new Date().toISOString()});});});return rows;}
 function cloudPushMonth(y,oi){
@@ -1229,7 +1243,7 @@ function cloudPushMonth(y,oi){
   _sbStatus('\u2601\ufe0f Saqlanyapti...');
   return fetch(SB_URL+'/rest/v1/'+SB_TBL,{method:'POST',headers:_sbHdr({'Prefer':'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify(body)})
     .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error('HTTP '+r.status+' '+t.slice(0,80));});_sbStatus('\u2601\ufe0f Bulutga saqlandi','#b7f0c0');try{_tarixYoz(y,oi);}catch(e){}return true;})
-    .catch(function(e){_sbStatus('\u26a0\ufe0f Bulutga yuborilmadi \u2014 keyin qayta urinadi','#ffd0d0');return false;});
+    .catch(function(e){var _m=String(e&&e.message||e);_sbStatus(/HTTP 40[13]/.test(_m)?'\u26a0\ufe0f Bulut kaliti mos emas \u2014 qulfdan chiqib, parolni qayta kiriting':'\u26a0\ufe0f Bulutga yuborilmadi \u2014 keyin qayta urinadi','#ffd0d0');return false;});
 }
 /* ============ BULUT TARIXI (moliya_tarix) ============
    Har yuborishda oyning nusxasi alohida TARIX jadvaliga ham qo'shiladi (ustidan yozilmaydi,
