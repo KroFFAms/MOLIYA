@@ -471,6 +471,7 @@ function checkLockPin(){
     if(typeof renderBirja==='function') renderBirja();
     if(typeof renderPenablok==='function') renderPenablok();
     if(typeof applySozlamalar==='function') applySozlamalar();
+    try{ if(window.aylaShow) window.aylaShow(true); }catch(e){}
   } else {
     document.getElementById('lockErr').style.display='block';
     document.getElementById('lockPin').value='';
@@ -14227,6 +14228,86 @@ setInterval(addBtn,1500); setTimeout(addBtn,1700);
     };
   }
   window._tzHammasi=hammasiniYoz;
+})();
+</script>
+
+<script>
+/* ===== AYLA: Moliyaga kirganda salom beradi va rahbarga hisobot topshiradi (faqat o'qiydi, hech narsa yozmaydi) ===== */
+(function(){
+var VOICE=true,MOLIYA=null;
+const OYN=["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"];
+
+const SS=window.speechSynthesis;
+let VOICES=[];function loadV(){if(SS)VOICES=SS.getVoices()}
+if(SS){loadV();SS.onvoiceschanged=loadV}
+function uzVoice(){if(!SS)return null;const a=VOICES.length?VOICES:SS.getVoices();const sc=v=>(/natural|neural|online/i.test(v.name)?8:0)+(/madina|aigul|dilnoza|nilufar/i.test(v.name)?6:0)+(/sardor/i.test(v.name)?-2:0)+(/premium|enhanced|google/i.test(v.name)?3:0)+(/compact|espeak|novelty/i.test(v.name)?-4:0)+(v.localService?0:1);const q=l=>{const f=a.filter(v=>l.test(v.lang)).sort((x,y)=>sc(y)-sc(x));return f[0]};return q(/^uz/i)||q(/^tr/i)||q(/^ru/i)||null}
+function tr2lat(s){s=s.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");return s.replace(/o'/g,"\u00f6").replace(/g'/g,"\u011f").replace(/sh/g,"\u015f").replace(/ch/g,"\u00e7").replace(/j/g,"c").replace(/x/g,"h").replace(/q/g,"k").replace(/'/g,"")}
+function tr2cyr(s){s=s.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");const P=[[/o'/g,"\u0443"],[/g'/g,"\u0433"],[/sh/g,"\u0448"],[/ch/g,"\u0447"],[/j/g,"\u0434\u0436"],[/yo/g,"\u0451"],[/yu/g,"\u044e"],[/ya/g,"\u044f"],[/ye/g,"\u0435"]];const C={a:"\u0430",b:"\u0431",d:"\u0434",e:"\u0435",f:"\u0444",g:"\u0433",h:"\u0445",i:"\u0438",k:"\u043a",l:"\u043b",m:"\u043c",n:"\u043d",o:"\u043e",p:"\u043f",q:"\u043a",r:"\u0440",s:"\u0441",t:"\u0442",u:"\u0443",v:"\u0432",x:"\u0445",y:"\u0439",z:"\u0437"};return P.reduce((a,[r,x])=>a.replace(r,x),s).replace(/[a-z]/g,c=>C[c]||c).replace(/'/g,"")}
+const N1=["nol","bir","ikki","uch","to'rt","besh","olti","yetti","sakkiz","to'qqiz"],N10=["","o'n","yigirma","o'ttiz","qirq","ellik","oltmish","yetmish","sakson","to'qson"];
+function n3(n){let r=[];const h=Math.floor(n/100),t=Math.floor(n%100/10),o=n%10;if(h)r.push((h>1?N1[h]+" ":"")+"yuz");if(t)r.push(N10[t]);if(o)r.push(N1[o]);return r.join(" ")}
+function nUz(n){if(n===0)return N1[0];const U=["","ming","million","milliard","trillion"];let g=[],i=0;while(n>0){const c=n%1000;if(c)g.unshift(n3(c)+(U[i]?" "+U[i]:""));n=Math.floor(n/1000);i++}return g.join(" ")}
+function uzSay(t){return t.replace(/(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:,(\d+))?/g,(m,a,b)=>{const n=parseInt(a.replace(/[ \u00a0]/g,""),10);if(!isFinite(n)||n>1e15)return m;return nUz(n)+(b?" vergul "+b.split("").map(d=>N1[+d]).join(" "):"")}).replace(/\bmlrd\b\.?/gi,"milliard").replace(/\bmln\b\.?/gi,"million").replace(/\bkv\.\s*/gi,"kvadrat ").replace(/%/g," foiz").replace(/\$/g," dollar ").replace(/\bKROFF\b/g,"Kroff").replace(/\bMVt\b/g,"megavatt").replace(/\bBHM\b/g,"bazaviy hisoblash miqdori").replace(/\bQQS\b/g,"qe qe es").replace(/\bGES\b/g,"ges").replace(/[«»"()]/g," ").replace(/\s[–—-]\s/g,", ").replace(/(\d)\.(\d{2})\.(\d{4})/g,"$1 $2 $3").replace(/\s{2,}/g," ")}
+function speak(t){if(!VOICE||!SS)return false;t=uzSay(t);const v=uzVoice();if(!v){alert("Bu brauzerda o'zbekcha ovoz topilmadi. Eng yaxshi ovoz uchun sahifani Microsoft Edge brauzerida oching (Madina va Sardor ovozlari bor).");return false}
+ SS.cancel();const x=/^uz/i.test(v.lang)?t:/^ru/i.test(v.lang)?tr2cyr(t):tr2lat(t);const parts=(x.match(/[^.!?;]+[.!?;]*/g)||[x]).map(z=>z.trim()).filter(Boolean).flatMap(z=>z.length>240?(z.match(/[^,:]+[,:]*/g)||[z]).map(y=>y.trim()).filter(Boolean):[z]);
+ setTimeout(()=>parts.forEach(z=>{const u=new SpeechSynthesisUtterance(z);u.voice=v;u.lang=v.lang;u.rate=/^uz/i.test(v.lang)?1.12:1.02;u.pitch=1;u.volume=1;SS.speak(u)}),80);return true}
+
+function moliyaSummary(rows){return rows.map(r=>{const p=r.payload||{};const n=x=>Math.round(Number(x)||0);const sup=(p.suppliers||[]).filter(s=>s&&s.nom&&Math.abs(Number(s.astatka)||0)>=1).map(s=>({nom:s.nom,qarz:n(s.astatka),oldingi:n(s.oldingi),kelgan:n(s.kelgan),tolandi:n(s.tolandi)}));return{oy:(OYN[Number(r.oi)]||r.oi)+" "+r.y,yangilangan:(r.updated_at||"").slice(0,16),umumiy_kirim:n(p.uk),umumiy_chiqim:n(p.uch),sof_foyda:n(p.sof),qoldiq:{naqd:n(p.oxiri_naqd),payme1:n(p.oxiri_p1),payme2:n(p.oxiri_p2),hisob_raqam:n(p.oxiri_hr)},tamin_qarz_somda:n(p.qarz_som),tamin_qarz_dollarda:n(p.qarz_d),taminotchilar:sup}})}
+
+function fm(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g," ")+" so'm"}
+function localAns(q){if(!MOLIYA||!MOLIYA.length)return"Avval Moliya kodini kiriting va Moliyani ulang.";const m=MOLIYA[0],t=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");
+ const sup=m.taminotchilar||[];const hit=sup.filter(s=>s.nom.toLowerCase().split(/[^a-z0-9'\u0400-\u04ff]+/).some(w=>w.length>=4&&t.includes(w.slice(0,5))));
+ if(hit.length&&!/panel|hisobot|xulosa/.test(t))return hit.map(s=>s.nom+" bo'yicha "+m.oy+" holatiga qarz: "+(s.nom.includes("$")?String(s.qarz)+" dollar":fm(s.qarz))).join(". ")+".";
+ if(/panel|hisobot|xulosa|umumiy/.test(t))return m.oy+" holati. Umumiy kirim "+fm(m.umumiy_kirim)+", chiqim "+fm(m.umumiy_chiqim)+", sof foyda "+fm(m.sof_foyda)+". Qoldiq: naqd "+fm(m.qoldiq.naqd)+", payme bir "+fm(m.qoldiq.payme1)+", payme ikki "+fm(m.qoldiq.payme2)+", hisob raqam "+fm(m.qoldiq.hisob_raqam)+". Ta'minotchilardan jami qarz "+fm(m.tamin_qarz_somda)+(m.tamin_qarz_dollarda?" va "+m.tamin_qarz_dollarda+" dollar":"")+".";
+ if(/foyda/.test(t))return m.oy+": sof foyda "+fm(m.sof_foyda)+".";
+ if(/naqd|kassa/.test(t))return m.oy+": naqd qoldiq "+fm(m.qoldiq.naqd)+".";
+ if(/bank|hisob/.test(t))return m.oy+": hisob raqam qoldig'i "+fm(m.qoldiq.hisob_raqam)+".";
+ if(/qarz/.test(t))return m.oy+": ta'minotchilardan jami qarz "+fm(m.tamin_qarz_somda)+(m.tamin_qarz_dollarda?" va "+m.tamin_qarz_dollarda+" dollar":"")+".";
+ return"Tushunmadim. Masalan: panelni o'qib ber, Samarqanddan qancha qarzmiz, sof foyda qancha, naqd qancha."}
+
+function aylaLatest(){var best=null;try{Object.keys(DB).forEach(function(y){if(isNaN(Number(y)))return;Object.keys(DB[y]).forEach(function(oi){if(isNaN(Number(oi)))return;var m=DB[y][oi];if(!m||typeof m!=="object")return;if(!(m.uk||m.uch||m.sof||(m.suppliers&&m.suppliers.length)))return;var k=Number(y)*100+Number(oi);if(!best||k>best.k)best={k:k,y:y,oi:Number(oi),m:m}})})}catch(e){}return best}
+function aylaData(){var b=aylaLatest();MOLIYA=b?moliyaSummary([{y:b.y,oi:b.oi,payload:b.m,updated_at:""}]):null;return MOLIYA}
+function aylaGreet(){var h=new Date().getHours();var s=h<12?"Xayrli tong":h<18?"Xayrli kun":"Xayrli kech";return "Assalomu alaykum, Anvarjon Akmalovich! "+s+". Men Aylaman. "}
+function aylaReport(){var d=aylaData();if(!d)return"Moliyada hisobot uchun ma'lumot topilmadi.";var m=d[0];var top=(m.taminotchilar||[]).slice().sort(function(a,b){return Math.abs(b.qarz)-Math.abs(a.qarz)}).slice(0,3);return localAns("panelni o'qib ber")+(top.length?" Eng katta qarzlar: "+top.map(function(s){return s.nom+" "+(s.nom.indexOf("$")>=0?s.qarz+" dollar":fm(s.qarz))}).join(", ")+".":"")}
+function aylaTab(q){var t=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");
+ var R=[[/qarzdor/,"t2b2","Tunikafon qarzdorlari"],[/magazin|do'kon|dokon/,"t2","Magazin"],[/tunuka|tunika/,"t2b","Tunikafon"],[/birja|shartnoma/,"t2c","Birja"],[/ish haqi|oylik|avans/,"t4","Ish haqi"],[/soliq|qqs/,"t5","Soliqlar"],[/solishtir/,"t6","Solishtirish"],[/yakunla/,"t7","Oy yakunlash"],[/grafik/,"tgrafik","Grafik"],[/kunlik/,"tkun","Kunlik"]];
+ for(var i=0;i<R.length;i++)if(R[i][0].test(t))return R[i];
+ var m=MOLIYA&&MOLIYA[0];if(m&&(m.taminotchilar||[]).some(function(s){return s.nom.toLowerCase().split(/[^a-z0-9']+/).some(function(w){return w.length>=4&&t.indexOf(w.slice(0,5))>=0})}))return[null,"t3","Ta'minotchilardan qarz"];
+ if(/qarz|taminot|ta'minot|yetkazib/.test(t))return[null,"t3","Ta'minotchilardan qarz"];
+ if(/foyda|kirim|chiqim|kassa|naqd|bank|hisob raqam|umumiy|panel|hisobot|xulosa/.test(t))return[null,"t1","Umumiy hisobot"];
+ return null}
+var AYT=null;
+function aylaOpen(q){AYT=null;try{var r=aylaTab(q);if(!r)return"";var b=document.querySelector('.tab[onclick*="showTab(\''+r[1]+'\'"]');if(!b)return"";b.click();AYT=r[1];return" ("+r[2]+" bo'limini ochdim.)"}catch(e){return""}}
+function esc2(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function aylaProof(q){var d=MOLIYA&&MOLIYA[0];var none={html:"",names:[]};if(!d)return none;var t=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");var sup=d.taminotchilar||[];
+ var hit=sup.filter(function(s){return s.nom.toLowerCase().split(/[^a-z0-9']+/).some(function(w){return w.length>=4&&t.indexOf(w.slice(0,5))>=0})});
+ var rows=hit.length?hit:(/qarz|taminot|ta'minot/.test(t)?sup.slice().sort(function(a,b){return Math.abs(b.qarz)-Math.abs(a.qarz)}).slice(0,5):[]);
+ var th='padding:3px 6px;text-align:right;border-bottom:1px solid #e3e8e5',tl='padding:3px 6px;border-bottom:1px solid #e3e8e5';
+ if(rows.length){var v=function(s,n){return s.nom.indexOf("$")>=0?n+" $":fm(n)};
+  return{names:rows.map(function(s){return s.nom}),html:'<div style="margin-top:8px;font-size:12px"><b>Isbot:</b> Moliya, "Ta\'minotchilardan qarz" jadvali, '+esc2(d.oy)+'<table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="color:#5b6660"><td style="'+tl+'">Ta\'minotchi</td><td style="'+th+'">O\'tgan oydan</td><td style="'+th+'">Olindi</td><td style="'+th+'">To\'landi</td><td style="'+th+'"><b>Qarz</b></td></tr>'+rows.map(function(s){return'<tr><td style="'+tl+'">'+esc2(s.nom)+'</td><td style="'+th+'">'+esc2(v(s,s.oldingi))+'</td><td style="'+th+'">'+esc2(v(s,s.kelgan))+'</td><td style="'+th+'">'+esc2(v(s,s.tolandi))+'</td><td style="'+th+'"><b>'+esc2(v(s,s.qarz))+'</b></td></tr>'}).join("")+'</table><div style="margin-top:4px;color:#5b6660">Jadvaldagi shu qatorlar belgilab ko\'rsatildi.</div></div>'}}
+ if(/foyda|kirim|chiqim|kassa|naqd|bank|hisob raqam|umumiy|panel|hisobot/.test(t)){var L=[["Umumiy kirim",d.umumiy_kirim],["Umumiy chiqim",d.umumiy_chiqim],["Sof foyda",d.sof_foyda],["Naqd qoldiq",d.qoldiq.naqd],["Payme 1",d.qoldiq.payme1],["Payme 2",d.qoldiq.payme2],["Hisob raqam",d.qoldiq.hisob_raqam]];
+  return{names:[],html:'<div style="margin-top:8px;font-size:12px"><b>Isbot:</b> Moliya, "Umumiy hisobot", '+esc2(d.oy)+'<table style="width:100%;border-collapse:collapse;margin-top:4px">'+L.map(function(x){return'<tr><td style="'+tl+'">'+x[0]+'</td><td style="'+th+'">'+esc2(fm(x[1]))+'</td></tr>'}).join("")+'</table></div>'}}
+ return none}
+function aylaMark(names){setTimeout(function(){try{var t3=document.getElementById("t3");if(!t3)return;var first=null;var low=names.map(function(n){return n.toLowerCase()});t3.querySelectorAll("td").forEach(function(td){if(low.indexOf(td.textContent.trim().toLowerCase())>=0){var tr=td.parentNode;tr.style.background="#fff3b0";tr.style.outline="2px solid #e8a200";if(!first)first=tr}});if(first)first.scrollIntoView({block:"center",behavior:"smooth"})}catch(e){}},500)}
+function aylaCard(){var c=document.getElementById("aylaCard");if(c)return c;c=document.createElement("div");c.id="aylaCard";c.style.cssText="position:fixed;right:14px;bottom:14px;z-index:9000;max-width:380px;width:calc(100% - 28px);background:#fff;color:#1d2420;border:1px solid #cfd8d2;border-left:5px solid #1f6f54;border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);font:14px/1.5 system-ui,sans-serif";c.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px"><b style="color:#1f6f54">Ayla</b><button id="aylaX" style="border:0;background:none;font-size:16px;cursor:pointer" aria-label="Yopish">\u2715</button></div><div id="aylaTxt" style="margin:6px 0;max-height:34vh;overflow:auto"></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="aylaPlay" style="border:0;background:#1f6f54;color:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit">\ud83d\udd0a Hisobotni tinglash</button><button id="aylaMic" style="border:0;background:#1f6f54;color:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit">\ud83c\udfa4 Gapirish</button><button id="aylaLive" style="border:0;background:#1f6f54;color:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit">\ud83c\udfa7 Doim eshitish</button></div><input id="aylaQ" placeholder="Masalan: Samarqanddan qancha qarzmiz?" style="width:100%;box-sizing:border-box;margin-top:8px;padding:8px;border:1px solid #cfd8d2;border-radius:8px;font:inherit">';document.body.appendChild(c);
+ document.getElementById("aylaX").onclick=function(){if(SS)SS.cancel();c.style.display="none"};
+ document.getElementById("aylaPlay").onclick=function(){var t=aylaReport();var o=aylaOpen("umumiy hisobot");document.getElementById("aylaTxt").textContent=t+o;speak(t+o)};
+ function ask(q,say){if(!q)return;aylaData();var a=localAns(q);var o=aylaOpen(q);if(o&&a.indexOf("Tushunmadim")===0)a="";var tx=(a+o).trim();var p=aylaProof(q);document.getElementById("aylaTxt").innerHTML=esc2(tx)+p.html;if(say)speak(tx);if(p.names.length&&AYT==="t3")aylaMark(p.names)}
+ document.getElementById("aylaQ").onkeydown=function(e){if(e.key==="Enter"){ask(this.value.trim(),true);this.value=""}};
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;var mb=document.getElementById("aylaMic");
+ if(!SR)mb.style.display="none";else mb.onclick=function(){if(SS)SS.cancel();var r=new SR();r.lang="uz-UZ";r.interimResults=false;var T=document.getElementById("aylaTxt");r.onresult=function(e){ask(e.results[0][0].transcript,true)};r.onerror=function(e){var k=e&&e.error||"";T.textContent=(k=="not-allowed"||k=="service-not-allowed")?"Mikrofonga ruxsat berilmagan.":k=="language-not-supported"?"Bu brauzer o'zbekcha nutqni tanimaydi.":k=="network"?"Ovoz xizmatiga ulanib bo'lmadi.":k=="no-speech"?"Hech narsa eshitilmadi.":"Ovoz xatosi: "+(k||"noma'lum")};T.textContent="Eshitayapman...";try{r.start()}catch(_){}};
+ var lb=document.getElementById("aylaLive");var AL={on:false,rec:null,run:false};
+ if(!SR)lb.style.display="none";else{
+  var T0=document.getElementById("aylaTxt");
+  function alStart(){if(!AL.on||AL.run)return;if(SS&&(SS.speaking||SS.pending))return;var r=new SR();r.lang="uz-UZ";r.continuous=true;r.interimResults=false;
+   r.onresult=function(e){var tx=(e.results[e.results.length-1][0].transcript||"").trim().replace(/^(hey\s+)?ayla[\s,.!]*/i,"");if(tx)ask(tx,true)};
+   r.onerror=function(e){var k=e&&e.error||"";if(k=="not-allowed"||k=="service-not-allowed"||k=="language-not-supported"||k=="audio-capture"){AL.on=false;lb.textContent="\ud83c\udfa7 Doim eshitish";T0.textContent=k=="language-not-supported"?"Bu brauzer o'zbekcha nutqni tanimaydi.":k=="audio-capture"?"Mikrofon topilmadi.":"Mikrofonga ruxsat berilmagan."}};
+   r.onend=function(){AL.run=false};AL.rec=r;AL.run=true;try{r.start()}catch(_){AL.run=false}}
+  lb.onclick=function(){AL.on=!AL.on;if(AL.on){lb.textContent="\u23f9 Eshitishni to'xtatish";T0.textContent="Eshitayapman. Savolingizni ayting, masalan: Samarqanddan qancha qarzmiz?";alStart()}else{lb.textContent="\ud83c\udfa7 Doim eshitish";try{AL.rec&&AL.rec.abort()}catch(_){}AL.run=false}};
+  setInterval(function(){if(!AL.on)return;var sp=SS&&(SS.speaking||SS.pending);if(sp){if(AL.run){try{AL.rec.abort()}catch(_){}AL.run=false}}else alStart()},1200)}
+ return c}
+window.aylaShow=function(speakNow){try{var c=aylaCard();c.style.display="block";var t=aylaGreet()+aylaReport();document.getElementById("aylaTxt").textContent=t;if(speakNow)speak(t)}catch(e){}};
+/* kirish allaqachon ochiq bo'lsa (12 soat ichida): kartani ko'rsatadi, ovoz tugma bosilganda */
+setTimeout(function(){try{var mw=document.getElementById("mainWrap");if(mw&&mw.style.display==="block")window.aylaShow(false)}catch(e){}},3500);
 })();
 </script>
 </body>
