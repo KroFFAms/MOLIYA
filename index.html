@@ -14254,7 +14254,11 @@ function speak(t){if(!VOICE||!SS)return false;t=uzSay(t);const v=uzVoice();if(!v
 function moliyaSummary(rows){return rows.map(r=>{const p=r.payload||{};const n=x=>Math.round(Number(x)||0);const sup=(p.suppliers||[]).filter(s=>s&&s.nom&&Math.abs(Number(s.astatka)||0)>=1).map(s=>({nom:s.nom,qarz:n(s.astatka),oldingi:n(s.oldingi),kelgan:n(s.kelgan),tolandi:n(s.tolandi)}));return{oy:(OYN[Number(r.oi)]||r.oi)+" "+r.y,yangilangan:(r.updated_at||"").slice(0,16),umumiy_kirim:n(p.uk),umumiy_chiqim:n(p.uch),sof_foyda:n(p.sof),qoldiq:{naqd:n(p.oxiri_naqd),payme1:n(p.oxiri_p1),payme2:n(p.oxiri_p2),hisob_raqam:n(p.oxiri_hr)},tamin_qarz_somda:n(p.qarz_som),tamin_qarz_dollarda:n(p.qarz_d),taminotchilar:sup}})}
 
 function fm(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g," ")+" so'm"}
-function localAns(q){if(!MOLIYA||!MOLIYA.length)return"Avval Moliya kodini kiriting va Moliyani ulang.";const m=MOLIYA[0],t=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");
+function localAns(q){var pq=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'").trim();var pw=pq.split(/\s+/).length;
+ if(/rahmat|raxmat|tashakkur|minnatdor/.test(pq))return"Salomat bo'ling! Yana savolingiz bo'lsa, ayting.";
+ if(/^(xayr|hayr|ko'rishguncha|xayr salomat)/.test(pq)||(pw<=3&&/^(bo'ldi|yetarli|bas|mayli|yaxshi|ok|okey)/.test(pq)))return"Xayr, salomat bo'ling! Kerak bo'lsam, chaqiring.";
+ if(pw<=3&&/^(salom|assalomu|assalom|hayrli|xayrli)/.test(pq))return"Vaalaykum assalom! Eshitaman, nima haqida bilmoqchisiz?";
+ if(!MOLIYA||!MOLIYA.length)return"Avval Moliya kodini kiriting va Moliyani ulang.";const t0=q.toLowerCase();const m=(typeof aylaPick==="function"&&aylaPick(t0))||MOLIYA[0];if(typeof AYMISS!=="undefined"&&AYMISS)return AYMISS+" oyi bo'yicha Moliyada ma'lumot topilmadi.";const t=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");
  const sup=m.taminotchilar||[];const hit=sup.filter(s=>s.nom.toLowerCase().split(/[^a-z0-9'\u0400-\u04ff]+/).some(w=>w.length>=4&&t.includes(w.slice(0,5))));
  if(hit.length&&!/panel|hisobot|xulosa/.test(t))return hit.map(s=>s.nom+" bo'yicha "+m.oy+" holatiga qarz: "+(s.nom.includes("$")?String(s.qarz)+" dollar":fm(s.qarz))).join(". ")+".";
  if(/panel|hisobot|xulosa|umumiy/.test(t))return m.oy+" holati. Umumiy kirim "+fm(m.umumiy_kirim)+", chiqim "+fm(m.umumiy_chiqim)+", sof foyda "+fm(m.sof_foyda)+". Qoldiq: naqd "+fm(m.qoldiq.naqd)+", payme bir "+fm(m.qoldiq.payme1)+", payme ikki "+fm(m.qoldiq.payme2)+", hisob raqam "+fm(m.qoldiq.hisob_raqam)+". Ta'minotchilardan jami qarz "+fm(m.tamin_qarz_somda)+(m.tamin_qarz_dollarda?" va "+m.tamin_qarz_dollarda+" dollar":"")+".";
@@ -14265,20 +14269,26 @@ function localAns(q){if(!MOLIYA||!MOLIYA.length)return"Avval Moliya kodini kirit
  return"Tushunmadim. Masalan: panelni o'qib ber, Samarqanddan qancha qarzmiz, sof foyda qancha, naqd qancha."}
 
 function aylaLatest(){var best=null;try{Object.keys(DB).forEach(function(y){if(isNaN(Number(y)))return;Object.keys(DB[y]).forEach(function(oi){if(isNaN(Number(oi)))return;var m=DB[y][oi];if(!m||typeof m!=="object")return;if(!(m.uk||m.uch||m.sof||(m.suppliers&&m.suppliers.length)))return;var k=Number(y)*100+Number(oi);if(!best||k>best.k)best={k:k,y:y,oi:Number(oi),m:m}})})}catch(e){}return best}
-function aylaData(){var b=aylaLatest();MOLIYA=b?moliyaSummary([{y:b.y,oi:b.oi,payload:b.m,updated_at:""}]):null;return MOLIYA}
+var AYMISS="";
+function aylaData(){var rows=[];try{Object.keys(DB).forEach(function(y){if(isNaN(Number(y)))return;Object.keys(DB[y]).forEach(function(oi){if(isNaN(Number(oi)))return;var m=DB[y][oi];if(!m||typeof m!=="object")return;if(!(m.uk||m.uch||m.sof||(m.suppliers&&m.suppliers.length)))return;rows.push({y:y,oi:Number(oi),payload:m,updated_at:""})})})}catch(e){}rows.sort(function(a,b){return(Number(b.y)*100+b.oi)-(Number(a.y)*100+a.oi)});MOLIYA=rows.length?moliyaSummary(rows):null;return MOLIYA}
+function aylaPick(q){AYMISS="";if(!MOLIYA||!MOLIYA.length)return null;var t=String(q).toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");
+ if(/o'tgan oy|oldingi oy|avvalgi oy/.test(t))return MOLIYA[1]||null;
+ var P=["yanva","fevra","mart","apre","may","iyun","iyul","avgu","senta","oktab","noyab","dekab"];
+ for(var i=0;i<12;i++){if(new RegExp("(^|[^a-z])"+P[i]).test(t)){var nm=OYN[i];var hits=MOLIYA.filter(function(x){return x.oy.indexOf(nm)===0});if(hits.length)return hits[0];AYMISS=nm;return null}}
+ return null}
 function aylaGreet(){var h=new Date().getHours();var s=h<12?"Xayrli tong":h<18?"Xayrli kun":"Xayrli kech";return "Assalomu alaykum, Anvarjon Akmalovich! "+s+". Men Aylaman. "}
 function aylaReport(){var d=aylaData();if(!d)return"Moliyada hisobot uchun ma'lumot topilmadi.";var m=d[0];var top=(m.taminotchilar||[]).slice().sort(function(a,b){return Math.abs(b.qarz)-Math.abs(a.qarz)}).slice(0,3);return localAns("panelni o'qib ber")+(top.length?" Eng katta qarzlar: "+top.map(function(s){return s.nom+" "+(s.nom.indexOf("$")>=0?s.qarz+" dollar":fm(s.qarz))}).join(", ")+".":"")}
 function aylaTab(q){var t=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");
  var R=[[/qarzdor/,"t2b2","Tunikafon qarzdorlari"],[/magazin|do'kon|dokon/,"t2","Magazin"],[/tunuka|tunika/,"t2b","Tunikafon"],[/birja|shartnoma/,"t2c","Birja"],[/ish haqi|oylik|avans/,"t4","Ish haqi"],[/soliq|qqs/,"t5","Soliqlar"],[/solishtir/,"t6","Solishtirish"],[/yakunla/,"t7","Oy yakunlash"],[/grafik/,"tgrafik","Grafik"],[/kunlik/,"tkun","Kunlik"]];
  for(var i=0;i<R.length;i++)if(R[i][0].test(t))return R[i];
- var m=MOLIYA&&MOLIYA[0];if(m&&(m.taminotchilar||[]).some(function(s){return s.nom.toLowerCase().split(/[^a-z0-9']+/).some(function(w){return w.length>=4&&t.indexOf(w.slice(0,5))>=0})}))return[null,"t3","Ta'minotchilardan qarz"];
+ var m=MOLIYA&&(aylaPick(q)||MOLIYA[0]);if(m&&(m.taminotchilar||[]).some(function(s){return s.nom.toLowerCase().split(/[^a-z0-9']+/).some(function(w){return w.length>=4&&t.indexOf(w.slice(0,5))>=0})}))return[null,"t3","Ta'minotchilardan qarz"];
  if(/qarz|taminot|ta'minot|yetkazib/.test(t))return[null,"t3","Ta'minotchilardan qarz"];
  if(/foyda|kirim|chiqim|kassa|naqd|bank|hisob raqam|umumiy|panel|hisobot|xulosa/.test(t))return[null,"t1","Umumiy hisobot"];
  return null}
 var AYT=null;
 function aylaOpen(q){AYT=null;try{var r=aylaTab(q);if(!r)return"";var b=document.querySelector('.tab[onclick*="showTab(\''+r[1]+'\'"]');if(!b)return"";b.click();AYT=r[1];return" ("+r[2]+" bo'limini ochdim.)"}catch(e){return""}}
 function esc2(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function aylaProof(q){var d=MOLIYA&&MOLIYA[0];var none={html:"",names:[]};if(!d)return none;var t=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");var sup=d.taminotchilar||[];
+function aylaProof(q){var d=MOLIYA&&(aylaPick(q)||MOLIYA[0]);var none={html:"",names:[]};if(!d)return none;var t=q.toLowerCase().replace(/[\u2019\u2018`\u02bc\u02bb]/g,"'");var sup=d.taminotchilar||[];
  var hit=sup.filter(function(s){return s.nom.toLowerCase().split(/[^a-z0-9']+/).some(function(w){return w.length>=4&&t.indexOf(w.slice(0,5))>=0})});
  var rows=hit.length?hit:(/qarz|taminot|ta'minot/.test(t)?sup.slice().sort(function(a,b){return Math.abs(b.qarz)-Math.abs(a.qarz)}).slice(0,5):[]);
  var th='padding:3px 6px;text-align:right;border-bottom:1px solid #e3e8e5',tl='padding:3px 6px;border-bottom:1px solid #e3e8e5';
