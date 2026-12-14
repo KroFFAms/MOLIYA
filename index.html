@@ -4626,13 +4626,23 @@ function _kadrYM(){
   return {y:y,m:ms.length?Math.max.apply(null,ms)+1:(new Date().getMonth()+1)};
 }
 function _kadrRaw(){var ym=_kadrYM();var d=DB[ym.y]&&DB[ym.y][ym.m-1];return (d&&d._raw)?d._raw:null;}
-function _kadrCommit(){
+function _kadrCommit(merge){
   var ym=_kadrYM(),d=DB[ym.y]&&DB[ym.y][ym.m-1];
   if(!d||!d._raw)return;
   try{var nd=computeFromRaw(d._raw);for(var k in nd)d[k]=nd[k];}catch(e){}
   try{if(typeof save==='function')save();}catch(e){}
   try{if(typeof cloudPushMonth==='function')cloudPushMonth(ym.y,ym.m-1);}catch(e){}
-  try{if(ENTRY&&String(ENTRY.year)===String(ym.y)&&Number(ENTRY.month)===ym.m){ENTRY=JSON.parse(JSON.stringify(d._raw));}}catch(e){}
+  try{if(ENTRY&&String(ENTRY.year)===String(ym.y)&&Number(ENTRY.month)===ym.m){
+    if(merge){
+      /* Davomat avto-yangilanishi: faqat davomat maydonlari ko'chiriladi. Kiritishda hali saqlanmagan yozuvlar (ENTRY) o'chib ketmaydi. */
+      var _s=d._raw;
+      ENTRY.davomat=JSON.parse(JSON.stringify(_s.davomat||{}));
+      ENTRY._davTs=_s._davTs;
+      var _bn={};(_s.employees||[]).forEach(function(x){_bn[String(x.nom||'').trim()]=x;});
+      (ENTRY.employees||[]).forEach(function(e){var t=_bn[String(e.nom||'').trim()];if(!t)return;e.xid=t.xid;e.kun=t.kun;e.soat=t.soat;if(!(Number(e.fiks)||0)&&(Number(t.fiks)||0))e.fiks=t.fiks;});
+    }else{ENTRY=JSON.parse(JSON.stringify(d._raw));}
+    try{ENTRY._srcTs=Number(d._ts)||0;}catch(e2){}
+  }}catch(e){}
 }
 function _soatHM(v){var t=String(v==null?'':v).trim();if(!t)return null;var m=t.match(/(\d{1,2}):(\d{2})/);if(!m)return null;var h=+m[1],mi=+m[2];if(h>23||mi>59)return null;return h+mi/60;}
 function _kadrSoat(k,c){var a=_soatHM(k),b=_soatHM(c);if(a==null||b==null)return 0;var d=b-a;if(d<0)d+=24;return Math.round(d*10)/10;}
@@ -4763,7 +4773,7 @@ function kadrPull(silent,ym0){
     });
     raw.davomat=tab;
     raw._davTs=Date.now();
-    _kadrCommit();
+    _kadrCommit(1);
     _kadrLast[ym.y+'-'+ym.m]=Date.now();
     _kadrBusy=0;
     var vaqt=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
@@ -4788,6 +4798,7 @@ function kadrPull(silent,ym0){
 }
 /* Avtomatik: ochilganda va har 5 daqiqada o'zi yangilanadi */
 function kadrAuto(ym0){
+  if(!window._kadrAutoOn)return; /* davomat avto-yangilanishi o'chirilgan; qo'lda: Kadrlar -> Hozir yangilash */
   try{
     var ym=ym0||_kadrYM();
     var k=ym.y+'-'+ym.m, t=_kadrLast[k]||0;
@@ -13553,7 +13564,7 @@ setTimeout(check,1800);
 if(window._gdW)return; window._gdW=1;
 function cur(){ try{var c=entryYM();return {y:c.y,oi:Number(c.m)-1};}catch(e){return null;} }
 function dbTs(){ var c=cur(); if(!c)return 0; var d=window.DB&&DB[c.y]&&DB[c.y][c.oi]; return Number(d&&d._ts)||0; }
-function touch(){ try{ if(window.ENTRY)ENTRY._srcTs=dbTs(); }catch(e){} }
+function touch(){ try{ if(window.ENTRY)ENTRY._srcTs=dbTs(); }catch(e){} try{ var _gb=document.getElementById('gdBar'); if(_gb&&_gb.parentNode&&!stale()){ _gb.parentNode.removeChild(_gb); warned=0; } }catch(e){} }
 var warned=0;
 function bar(){
   try{
