@@ -1238,13 +1238,68 @@ var MKEY=''; try{ MKEY=localStorage.getItem('moliya_ck')||''; }catch(e){}
 function _sbHdr(extra){var h={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};if(MKEY)h['x-kroff-key']=MKEY;if(extra){for(var k in extra)h[k]=extra[k];}return h;}
 function _sbStatus(txt,color){var el=document.getElementById('sbStatus');if(el){el.textContent=txt;el.style.color=color||'rgba(255,255,255,.75)';}}
 function _sbRows(){var rows=[];Object.keys(DB).forEach(function(y){if(isNaN(Number(y)))return;Object.keys(DB[y]).forEach(function(oi){if(isNaN(Number(oi))||!DB[y][oi]||typeof DB[y][oi]!=='object')return;rows.push({id:String(y)+'_'+String(oi),y:String(y),oi:Number(oi),payload:DB[y][oi],updated_at:new Date().toISOString()});});});return rows;}
+/* ===== HIMOYA: eski nusxa bulutni ustiga yozib yubormasin (compare-and-swap) =====
+   Har oy uchun "oxirgi ko'rgan bulut vaqti" (_BASE) saqlanadi. Yuborishda bulutdagi vaqt shunga teng
+   bo'lsagina yoziladi. Boshqa qurilma o'zgartirgan bo'lsa — YOZILMAYDI, mahalliy o'zgarish yo'qolmaydi. */
+var _BASE={}; try{ _BASE=JSON.parse(localStorage.getItem('moliya_base')||'{}')||{}; }catch(e){ _BASE={}; }
+function _baseSet(y,oi,v){ if(!v)return; _BASE[String(y)+'_'+String(oi)]=v; try{ localStorage.setItem('moliya_base',JSON.stringify(_BASE)); }catch(e){} }
+var _konfT={};
+function _konflikt(y,oi){
+  _sbStatus('\u26d4 Bu oy boshqa qurilmada o\u2018zgargan \u2014 saqlash to\u2018xtatildi (ma\u2019lumot yo\u2018qolmadi)','#ffd0d0');
+  var k=String(y)+'_'+String(oi), now=Date.now();
+  if(_konfT[k]&&now-_konfT[k]<600000)return; _konfT[k]=now;
+  setTimeout(function(){
+    var ok=false;
+    try{ ok=confirm('\u26a0\ufe0f Bu oy ('+(_OYNM[oi]||('oy '+(Number(oi)+1)))+' '+y+') boshqa kompyuterda o\u2018zgartirilgan.\n\nSaqlash TO\u2018XTATILDI \u2014 bulutdagi ma\u2019lumot buzilmadi.\n\nOK = bulutdagi yangi nusxani olish (sizning shu kompyuterdagi o\u2018zgarishlaringiz zaxiraga saqlanadi)\nBekor = hozircha kutish (keyin oyni qayta yuklang)'); }catch(e){}
+    if(ok)_konfYech(y,oi);
+  },50);
+}
+function _konfYech(y,oi){
+  var id=String(y)+'_'+String(oi);
+  fetch(SB_URL+'/rest/v1/'+SB_TBL+'?id=eq.'+encodeURIComponent(id)+'&select=payload,updated_at',{headers:_sbHdr()})
+    .then(function(r){return r.json();}).then(function(rows){
+      if(!rows||!rows.length)return;
+      try{ localStorage.setItem('moliya_konflikt_'+id+'_'+Date.now(),JSON.stringify(DB[y][oi])); }catch(e){}
+      DB[y][oi]=rows[0].payload; _baseSet(y,oi,rows[0].updated_at);
+      delete _DIRTY[_dkey(y,oi)]; _dirtySave(); _dirtyBadge();
+      save(); try{ if(typeof render==='function')render(); }catch(e){}
+      try{ if(typeof loadEntry==='function'&&typeof renderEntry==='function'){loadEntry();renderEntry();} }catch(e){}
+      _sbStatus('\u2601\ufe0f Bulutdagi yangi nusxa olindi','#b7f0c0');
+    }).catch(function(){});
+}
+function _sbRows(){var rows=[];Object.keys(DB).forEach(function(y){if(isNaN(Number(y)))return;Object.keys(DB[y]).forEach(function(oi){if(isNaN(Number(oi))||!DB[y][oi]||typeof DB[y][oi]!=='object')return;rows.push({id:String(y)+'_'+String(oi),y:String(y),oi:Number(oi),payload:DB[y][oi],updated_at:new Date().toISOString()});});});return rows;}
 function cloudPushMonth(y,oi){
   if(!DB[y]||!DB[y][oi])return Promise.resolve();
-  var body=[{id:String(y)+'_'+String(oi),y:String(y),oi:Number(oi),payload:DB[y][oi],updated_at:new Date().toISOString()}];
+  var id=String(y)+'_'+String(oi), upd=new Date().toISOString(), payload=DB[y][oi];
   _sbStatus('\u2601\ufe0f Saqlanyapti...');
-  return fetch(SB_URL+'/rest/v1/'+SB_TBL,{method:'POST',headers:_sbHdr({'Prefer':'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify(body)})
-    .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error('HTTP '+r.status+' '+t.slice(0,80));});_sbStatus('\u2601\ufe0f Bulutga saqlandi','#b7f0c0');try{_tarixYoz(y,oi);}catch(e){}return true;})
-    .catch(function(e){var _m=String(e&&e.message||e);_sbStatus(/HTTP 40[13]/.test(_m)?'\u26a0\ufe0f Bulut kaliti mos emas \u2014 qulfdan chiqib, parolni qayta kiriting':'\u26a0\ufe0f Bulutga yuborilmadi \u2014 keyin qayta urinadi','#ffd0d0');return false;});
+  var err=function(e){var _m=String(e&&e.message||e);_sbStatus(/HTTP 40[13]/.test(_m)?'\u26a0\ufe0f Bulut kaliti mos emas \u2014 qulfdan chiqib, parolni qayta kiriting':'\u26a0\ufe0f Bulutga yuborilmadi \u2014 keyin qayta urinadi','#ffd0d0');return false;};
+  var okFin=function(newUpd){_baseSet(y,oi,newUpd||upd);_sbStatus('\u2601\ufe0f Bulutga saqlandi','#b7f0c0');try{_tarixYoz(y,oi);}catch(e){}return true;};
+  var chk=function(r){if(!r.ok)return r.text().then(function(t){throw new Error('HTTP '+r.status+' '+t.slice(0,80));});return r.json();};
+  var insert=function(){
+    return fetch(SB_URL+'/rest/v1/'+SB_TBL,{method:'POST',headers:_sbHdr({'Prefer':'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify([{id:id,y:String(y),oi:Number(oi),payload:payload,updated_at:upd}])})
+      .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error('HTTP '+r.status+' '+t.slice(0,80));});return okFin(upd);});
+  };
+  var cas=function(base){
+    return fetch(SB_URL+'/rest/v1/'+SB_TBL+'?id=eq.'+encodeURIComponent(id)+'&updated_at=eq.'+encodeURIComponent(base),{method:'PATCH',headers:_sbHdr({'Prefer':'return=representation'}),body:JSON.stringify({payload:payload,updated_at:upd})})
+      .then(chk).then(function(rows){
+        if(rows&&rows.length)return okFin(rows[0].updated_at);
+        _konflikt(y,oi); return false;   /* bulutda boshqa qurilma yozgan — ustiga yozilmaydi */
+      });
+  };
+  var base=_BASE[id]||null;
+  var p;
+  if(base){ p=cas(base); }
+  else{
+    /* Bazaviy vaqt noma'lum: avval bulutni ko'ramiz */
+    p=fetch(SB_URL+'/rest/v1/'+SB_TBL+'?id=eq.'+encodeURIComponent(id)+'&select=payload,updated_at',{headers:_sbHdr()}).then(chk).then(function(rows){
+      if(!rows||!rows.length)return insert();
+      var cl=rows[0].payload||{};
+      var sc=function(x){try{return _monthScore(x);}catch(e){return 0;}};
+      if(sc(cl)>sc(payload)){ _konflikt(y,oi); return false; }   /* bulutdagisi to'liqroq */
+      return cas(rows[0].updated_at);
+    });
+  }
+  return p.catch(err);
 }
 /* ============ BULUT TARIXI (moliya_tarix) ============
    Har yuborishda oyning nusxasi alohida TARIX jadvaliga ham qo'shiladi (ustidan yozilmaydi,
@@ -1580,14 +1635,14 @@ function cloudPullAll(cb,jim){
         }
         }
         /* 4) Bir xil bo'lsa — yozishning hojati yo'q */
-        try{ if(cur&&JSON.stringify(cur._raw)===JSON.stringify(nw._raw)&&_monthScore(cur)===_monthScore(nw)){ return; } }catch(e){}
-        apply.push({y:y,oi:oi,nw:nw});
+        try{ if(cur&&JSON.stringify(cur._raw)===JSON.stringify(nw._raw)&&_monthScore(cur)===_monthScore(nw)){ _baseSet(y,oi,row.updated_at); return; } }catch(e){}
+        apply.push({y:y,oi:oi,nw:nw,upd:row.updated_at});
       });
       var fin=function(){
         var n=apply.length;
         var em=(typeof entryYM==='function'&&typeof ENTRY!=='undefined'&&ENTRY)?entryYM():null;
         var entryTouched=false;
-        apply.forEach(function(a){ if(!DB[a.y])DB[a.y]={}; DB[a.y][a.oi]=a.nw; if(em&&String(em.y)===String(a.y)&&(em.m-1)===Number(a.oi))entryTouched=true; });
+        apply.forEach(function(a){ if(!DB[a.y])DB[a.y]={}; DB[a.y][a.oi]=a.nw; _baseSet(a.y,a.oi,a.upd); if(em&&String(em.y)===String(a.y)&&(em.m-1)===Number(a.oi))entryTouched=true; });
         if(n) save();
         /* Kiritish sahifasidagi eski buferni yangilash — aks holda keyingi avtosaqlash eski ma'lumotni qaytadan yozib yuboradi */
         if(entryTouched){ try{ loadEntry(); if(typeof renderEntry==='function')renderEntry(); }catch(e){} }
@@ -11937,6 +11992,12 @@ window.addEventListener('online',function(){if(!CONF){if(S.ts>baseTs)push();else
       kpi('📦','Skladdagi tovar',(DM.sk?f(DM.sk.tan):(DM.skBusy?'⏳':'—')),
           (DM.sk?(f(DM.sk.xil)+' xil · kutilayotgan foyda '+fk(DM.sk.sot-DM.sk.tan)):'Savdo bazasidan olinmoqda…'),'#C65911',null,null)+
       '</div>';
+    if(DM.jami){
+      var _qh='<div style="margin:10px 0 0;padding:10px 14px;background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.08);font-size:13px"><b>📦 Ta’minotchi qarzi — oy-oy (oy oxiriga)</b><div style="display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:6px">';
+      allM().forEach(function(x){var q=calc(x.y,x.m);if(!q)return;
+        _qh+='<span><span style="color:#777">'+OY[x.m]+' '+x.y+':</span> <b style="color:#C00000">'+f(q.qarz_som)+'</b>'+(q.qarz_d?(' <span style="color:#777">+ $'+f(q.qarz_d)+'</span>'):'')+'</span>';});
+      h+=_qh+'</div></div>';
+    }
 
     /* 2-qator: bo'limlar */
     var mx=Math.max(Math.abs(sv?sv.foyda:o.mag_f),Math.abs(o.bir_f),Math.abs(o.tun_f),1);
